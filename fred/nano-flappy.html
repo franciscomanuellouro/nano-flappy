@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nano Flappy</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root {
+  --bg: #0b1020;
+  --panel: #141b33;
+  --text: #e8ecf8;
+  --muted: #9aa4c4;
+  --accent: #ffcc33;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+#app { max-width: 1000px; margin: 0 auto; padding: 16px 16px 48px; }
+
+header { min-height: 64px; }
+#banner { font-size: clamp(16px, 2.4vw, 22px); font-weight: 650; }
+#info { color: var(--muted); font-size: 14px; margin-top: 4px; }
+
+#hud { display: flex; gap: 24px; color: var(--muted); margin: 8px 0; }
+#hud b { color: var(--text); }
+
+#stage {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+}
+canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 600; }
+
+#timer { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: rgba(255, 255, 255, 0.08); }
+#timer-bar { height: 100%; width: 0; background: var(--accent); }
+#timer-bar.low { background: #ff5a5a; }
+
+#overlay {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; padding: 24px;
+  background: rgba(8, 12, 26, 0.8);
+}
+#overlay[hidden] { display: none; }
+#overlay h2 { margin: 0 0 8px; font-size: 32px; }
+#overlay p { color: var(--muted); max-width: 560px; line-height: 1.5; }
+#overlay pre {
+  max-width: 92%; max-height: 50%; overflow: auto; text-align: left;
+  background: rgba(0, 0, 0, 0.6); padding: 12px; border-radius: 8px;
+  font-size: 12px; color: #ffb4b4; white-space: pre-wrap;
+}
+
+button {
+  font: inherit; font-weight: 600;
+  background: var(--accent); color: #1a1300;
+  border: 0; border-radius: 8px; padding: 10px 20px; cursor: pointer;
+}
+button:hover { filter: brightness(1.08); }
+
+#controls {
+  display: flex; align-items: center; gap: 12px; margin-top: 12px;
+  background: var(--panel); padding: 12px 16px; border-radius: 12px;
+}
+#controls.disabled { opacity: 0.45; pointer-events: none; }
+#choice { flex: 1; accent-color: var(--accent); }
+#choice-value { min-width: 90px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+#help { color: var(--muted); font-size: 13px; }
+
+#code-section { margin-top: 40px; }
+#show-code { background: transparent; color: var(--text); border: 1px solid #2b3760; border-radius: 999px; padding: 6px 16px; font-weight: 500; }
+#show-code:hover { border-color: var(--accent); color: var(--accent); filter: none; }
+#code-box { margin-top: 12px; }
+#code-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
+#code-head button { padding: 6px 16px; border-radius: 999px; font-weight: 600; }
+#code-head button.plain { background: transparent; color: var(--text); border: 1px solid #2b3760; font-weight: 500; }
+#code-head button.plain:hover { border-color: var(--accent); color: var(--accent); filter: none; }
+#code-head button:disabled { opacity: 0.5; cursor: default; }
+#code-status { color: var(--muted); font-size: 13px; }
+#editor {
+  display: block; width: 100%; min-height: 520px; resize: vertical;
+  margin: 0; padding: 16px; border-radius: 10px; background: var(--panel); border: 1px solid #24304f;
+  font: 13px/1.55 "JetBrains Mono", Consolas, ui-monospace, monospace; color: #cfd8ee;
+  white-space: pre; overflow: auto; tab-size: 4;
+}
+#editor:focus { outline: none; border-color: var(--accent); }
+#console {
+  margin: 10px 0 0; padding: 12px 14px; border-radius: 10px; background: #05080f;
+  font: 12.5px/1.5 Consolas, ui-monospace, monospace; color: #ffb4b4; white-space: pre-wrap; overflow-x: auto;
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <div id="banner">Nano Flappy</div>
+    <div id="info"></div>
+  </header>
+
+  <div id="hud">
+    <span>Score <b id="score">0</b></span>
+    <span>Best <b id="best">0</b></span>
+  </div>
+
+  <div id="stage">
+    <canvas id="game"></canvas>
+    <div id="timer"><div id="timer-bar"></div></div>
+    <div id="overlay">
+      <h2 id="overlay-title">Loading…</h2>
+      <p id="overlay-text"></p>
+      <pre id="overlay-pre" hidden></pre>
+      <button id="overlay-btn" hidden>Start</button>
+    </div>
+  </div>
+
+  <div id="controls" class="disabled">
+    <label id="choice-label" for="choice">Angle</label>
+    <input type="range" id="choice" min="-45" max="45" step="1" value="0">
+    <output id="choice-value">0°</output>
+    <button id="launch">Launch ▶</button>
+  </div>
+  <p id="help">← → to adjust · Space to launch · the timer launches for you when it runs out</p>
+
+  <section id="code-section">
+    <button id="show-code">Show the code</button>
+    <div id="code-box" hidden>
+      <div id="code-head">
+        <button id="run">Run ▶</button>
+        <button id="reset-code" class="plain">Back to the original</button>
+        <button id="save-file" class="plain">Save as file</button>
+        <span id="code-status"></span>
+      </div>
+      <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off"></textarea>
+      <pre id="console" hidden></pre>
+    </div>
+  </section>
+</div>
+
+<!-- ======================================================================
+     THE PHYSICS (Python). This is the part to edit. It runs in the browser
+     with Pyodide, and the "Show the code" button displays it.
+     ====================================================================== -->
+<script type="text/plain" id="py-src">
+"""
+THE PHYSICS OF THE GAME (this is the part you edit)
+
+The game runs this code inside the browser with Pyodide.
+It only needs the list LEVELS at the bottom. Each level is a pair of functions:
+
+    setup(difficulty)   -> dict that describes the obstacle (see below)
+    path(choice, scene) -> list of (x, y) points the bird follows
+
+Coordinates: game units. Every obstacle "scene" is 1000 wide and 600 tall,
+origin at the bottom-left, y pointing UP. The bird enters at the left
+(x ~ 0) and must leave through the right edge (x = 1000) without touching
+a pipe or the top/bottom of the screen. Convert to physical units inside
+your functions however you like (e.g. 1 game unit = 1 nm).
+
+The dict returned by setup() can contain:
+
+    "title":  text shown above the game, e.g. "The bird is now a photon..."
+    "info":   smaller line under the title (optional)
+    "choice": what the player picks before launching
+              {"label": "Entry angle", "unit": "°",
+               "min": -45, "max": 45, "step": 1, "default": 0,
+               "preview": "angle"}   # "angle" draws an arrow, "none" doesn't
+    "start":  [x, y] where the bird starts
+    "regions": coloured boxes, e.g. a medium or a barrier (only drawn)
+              [{"x0": 300, "x1": 650, "y0": 0, "y1": 600,
+                "label": "n = ?", "color": "#8b7fd1"}]
+    "pipes":  the obstacles. Each pipe fills the whole height except a gap
+              [{"x": 500, "gap_y": 300, "gap": 100, "width": 56}]
+    "markers": labelled dots (only drawn)  [{"x": 500, "y": 300, "label": "focus"}]
+
+Anything else you put in the dict is ignored by the game but is passed back
+to path(choice, scene), so you can store physical parameters there.
+
+path() gets the player's choice (a number) and that same dict, and returns
+the trajectory. If it ends before x = 1000, the game continues it in a
+straight line.
+
+Quick tests: copy this code into a .py file and run it with normal Python.
+Play test: add ?level=2 to the end of the file's address in the browser to
+only get level 2, and ?debug to see the full predicted path while choosing
+(e.g. ...nano-flappy.html?level=1&debug).
+"""
+
+import math
+import random
+import numpy as np
+
+W, H = 1000, 600  # scene size in game units (must match game.js)
+
+
+# ---------------------------------------------------------------------------
+# helper used by the placeholders (straight line, no physics)
+# ---------------------------------------------------------------------------
+def straight_line(x0, y0, angle_deg, x_end=W):
+    a = math.radians(angle_deg)
+    return [(x0, y0), (x_end, y0 + (x_end - x0) * math.tan(a))]
+
+
+# ---------------------------------------------------------------------------
+# LEVEL 1  (placeholder)
+# ---------------------------------------------------------------------------
+def level1_setup(difficulty):
+    #Pipe positin parameters
+    low_limit_pipe  = 150
+    high_limit_pipe = 400
+    y_pipes = random.randint(low_limit_pipe, high_limit_pipe)
+    x_start = 500
+    gap = max(55, 130 - 6 * difficulty)
+
+    #Bird position
+    #y0_bird = random.randint(100, 500)
+    y0_bird = 300
+    #Medium
+    x0_medium = x_start - random.randint(150, 200)
+    n_negative = - 1 - random.random()
+    x_medium_end = 750
+    return {
+        "title": f"Level 1: the bird is now a photon entering a medium with negative refractive index n = {n_negative:.2f}",
+        "info": r"Tip: Snell's law $n_1 \sin\theta_1 = n_2 \sin\theta_2$ !!",
+        "choice": {"label": "Entry angle", "unit": "°", "min": -90, "max": 90,
+                   "step": 1, "default": 0, "preview": "angle"},
+        "start": [30, y0_bird],
+        "regions": [{"x0": x0_medium, "x1": x_medium_end, "label": f"n = {n_negative:.2f}", "color": "#8b7fd1"}],
+        "pipes": [{"x": x_start, "gap_y": y_pipes, "gap": gap}],
+
+        "n_negative": n_negative,
+        "x_medium_start": x0_medium,
+        "x_medium_end": x_medium_end,
+
+    }
+
+
+def level1_path(choice, scene):
+    x0, y0 = scene["start"]
+    n = scene["n_negative"]
+    x_in = scene["x_medium_start"]
+    x_out = scene["x_medium_end"]
+    n_orig = 1
+
+    #Before it hits the medium
+    before = straight_line(x0, y0, choice, x_in)
+    x_hit, y_hit = before[-1]
+
+    #Now that it hits the angle will change according to snell
+    theta2 = math.degrees(math.asin(n_orig*(math.sin(math.radians(choice)))/n))
+    during = straight_line(x_hit, y_hit, theta2, x_out)
+    x_exit, y_exit = during[-1]
+
+    #We know that the engle it leaves the medium is the same angle it entered it so
+    final = straight_line(x_exit, y_exit, choice)
+    x_after, y_after = final[-1]
+
+    result = before + during[1:] + final[1:]
+    return result
+
+
+# ---------------------------------------------------------------------------
+# LEVEL 2  (placeholder)
+# ---------------------------------------------------------------------------
+def level2_setup(difficulty):
+    y0 = random.uniform(230, 370)
+    gap = max(55, 130 - 6 * difficulty)
+    return {
+        "title": "Level 2 (placeholder): the bird is now a ...",
+        "info": "Placeholder physics: the bird flies in a straight line.",
+        "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
+                   "step": 1, "default": 0, "preview": "angle"},
+        "start": [60, y0],
+        "regions": [{"x0": 470, "x1": 530, "label": "barrier", "color": "#4fb3ff"}],
+        "pipes": [{"x": 500, "gap_y": y0 + random.uniform(-80, 80), "gap": gap}],
+    }
+
+
+def level2_path(choice, scene):
+    x0, y0 = scene["start"]
+    return straight_line(x0, y0, choice)
+
+
+# ---------------------------------------------------------------------------
+# LEVEL 3  (placeholder)
+# ---------------------------------------------------------------------------
+def level3_setup(difficulty):
+    y0 = random.uniform(230, 370)
+    gap = max(55, 130 - 6 * difficulty)
+    slope = math.tan(math.radians(random.uniform(-10, 10)))
+    return {
+        "title": "Level 3 (placeholder): the bird is now a ...",
+        "info": "Placeholder physics: the bird flies in a straight line.",
+        "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
+                   "step": 1, "default": 0, "preview": "angle"},
+        "start": [60, y0],
+        "regions": [{"x0": 250, "x1": 850, "y0": 0, "y1": 600,
+                     "label": "medium 3", "color": "#3fd48a"}],
+        "pipes": [
+            {"x": 400, "gap_y": y0 + slope * 340, "gap": gap},
+            {"x": 750, "gap_y": y0 + slope * 690, "gap": gap},
+        ],
+        "markers": [{"x": 850, "y": 40, "label": "placeholder marker"}],
+    }
+
+
+def level3_path(choice, scene):
+    x0, y0 = scene["start"]
+    return straight_line(x0, y0, choice)
+
+
+# ---------------------------------------------------------------------------
+# The game reads this list. Add or remove levels here.
+# ---------------------------------------------------------------------------
+LEVELS = [
+    (level1_setup, level1_path),
+    (level2_setup, level2_path),
+    (level3_setup, level3_path),
+]
+
+
+if __name__ == "__main__":
+    for i, (setup, path) in enumerate(LEVELS, start=1):
+        scene = setup(0)
+        pts = path(scene["choice"]["default"], scene)
+        print(f"Level {i}: {scene['title']}")
+        print(f"   start {scene['start']},  path from {pts[0]} to {pts[-1]}")
+</script>
+
+<script src="https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
+<script>
+'use strict';
+const PAGE_HTML = '<!DOCTYPE html>\n' + document.documentElement.outerHTML;
+// =========================================================================
+//  Nano Flappy - frontend (drawing, controls, collisions).
+//  The physics is the Python at the bottom of this file; this script only calls it.
+// =========================================================================
+
+// ---------- constants ----------
+const W = 1000, H = 600;   // scene size in game units (same as physics.py)
+const CORRIDOR = 400;      // empty space between two obstacles
+const PIPE_W = 56;         // default pipe width
+const BIRD_R = 13;         // bird radius used for collisions
+const STEP = 2;            // path resampling step (game units)
+
+// difficulty curves (score = number of obstacles passed)
+const chooseTime = s => Math.max(2.5, 8 - 0.4 * s);   // seconds to choose
+const flySpeed   = s => Math.min(900, 380 + 25 * s);  // game units per second
+
+const params = new URLSearchParams(location.search);
+const DEBUG = params.has('debug');
+const FORCE_LEVEL = params.has('level') ? parseInt(params.get('level'), 10) - 1 : null;
+
+// ---------- canvas ----------
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const dpr = Math.min(2, window.devicePixelRatio || 1);
+canvas.width = W * dpr;
+canvas.height = H * dpr;
+ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+// ---------- UI ----------
+const $ = id => document.getElementById(id);
+const ui = {
+  banner: $('banner'), info: $('info'), score: $('score'), best: $('best'),
+  slider: $('choice'), label: $('choice-label'), value: $('choice-value'),
+  launch: $('launch'), controls: $('controls'), timerBar: $('timer-bar'),
+  overlay: $('overlay'), oTitle: $('overlay-title'), oText: $('overlay-text'),
+  oPre: $('overlay-pre'), oBtn: $('overlay-btn'),
+  showCode: $('show-code'), codeBox: $('code-box'), editor: $('editor'),
+  run: $('run'), resetCode: $('reset-code'), saveFile: $('save-file'),
+  codeStatus: $('code-status'), console: $('console'),
+};
+
+// ---------- state ----------
+let state = 'loading';   // loading | menu | choose | fly | transition | dead | error
+let score = 0;
+let best = loadBest();
+let current = null;      // {index, off, level, data}
+let next = null;
+let prevLevel = -1;
+let camX = 0;
+const bird = { x: 200, y: H / 2, angle: 0, flap: 0 };
+let timeLeft = 0, timeTotal = 1;
+let flight = null;       // {pts, pos, speed}
+let trans = null;
+let debugPath = null;
+let deadInfo = null, deadAt = 0, shake = 0;
+
+// =========================================================================
+//  Python bridge
+// =========================================================================
+let pyFns = null, nLevels = 0;
+
+const BRIDGE = `
+import json as _json
+def _conv(o):
+    if hasattr(o, 'tolist'):
+        return o.tolist()
+    return float(o)
+def _js_count():
+    return len(LEVELS)
+def _js_setup(i, d):
+    return _json.dumps(LEVELS[i][0](d), default=_conv)
+def _js_path(i, choice, scene_json):
+    pts = LEVELS[i][1](float(choice), _json.loads(scene_json))
+    return _json.dumps([[float(p[0]), float(p[1])] for p in pts])
+`;
+
+const PY_SOURCE = document.getElementById('py-src').textContent.replace(/^\n/, '');
+
+let pyodide = null;
+
+// runs a version of the code; the game only switches to it if it loads without errors
+async function loadCode(code) {
+  await pyodide.loadPackagesFromImports(code);   // loads numpy/scipy if you import them
+  const ns = pyodide.toPy({});                   // a fresh namespace for the code
+  ns.set('__name__', '__game__');                 // so the "if __name__ == '__main__'" tests don't run here
+  pyodide.runPython(code, { globals: ns });
+  pyodide.runPython(BRIDGE, { globals: ns });
+  const count = ns.get('_js_count')();
+  if (!count) throw new Error('LEVELS is empty.');
+  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path') };
+  nLevels = count;
+}
+
+async function initPython() {
+  pyodide = await loadPyodide();
+  const saved = loadSavedCode();
+  if (saved !== null) {
+    try {
+      await loadCode(saved);
+      ui.editor.value = saved;
+      setCodeStatus('Your edited code (kept in this browser). "Save as file" keeps it for good.');
+      return;
+    } catch (e) {
+      showConsole('Your edited code has an error, so the original code is running:\n\n' + String((e && e.message) || e));
+    }
+  }
+  await loadCode(PY_SOURCE);
+}
+
+function safe(where, f) {
+  try { return f(); }
+  catch (e) { showError(`Error in the Python code (${where})`, String((e && e.message) || e)); return null; }
+}
+
+function normalizeScene(d) {
+  const c = d.choice || {};
+  return {
+    ...d,
+    title: d.title || 'Unknown phenomenon',
+    info: d.info || '',
+    start: d.start || [60, H / 2],
+    regions: d.regions || [],
+    pipes: d.pipes || [],
+    markers: d.markers || [],
+    choice: {
+      label: c.label ?? 'Angle', unit: c.unit ?? '°',
+      min: c.min ?? -60, max: c.max ?? 60, step: c.step ?? 1,
+      default: c.default ?? 0, preview: c.preview ?? 'angle',
+    },
+  };
+}
+
+function pickLevel() {
+  if (FORCE_LEVEL !== null && FORCE_LEVEL >= 0 && FORCE_LEVEL < nLevels) return FORCE_LEVEL;
+  if (nLevels === 1) return 0;
+  let l;
+  do { l = Math.floor(Math.random() * nLevels); } while (l === prevLevel);
+  prevLevel = l;
+  return l;
+}
+
+function makeScene(index) {
+  const level = pickLevel();
+  const raw = safe(`level ${level + 1} setup`, () => JSON.parse(pyFns.setup(level, score)));
+  if (!raw) return null;
+  return { index, off: index * (W + CORRIDOR), level, data: normalizeScene(raw) };
+}
+
+function computePath(scene, value) {
+  return safe(`level ${scene.level + 1} path`,
+    () => JSON.parse(pyFns.path(scene.level, value, JSON.stringify(scene.data))));
+}
+
+// =========================================================================
+//  Game flow
+// =========================================================================
+function startGame() {
+  hideOverlay();
+  score = 0; updateScore();
+  next = null; deadInfo = null; prevLevel = -1; shake = 0;
+  current = makeScene(0);
+  if (!current) return;
+  enterChoose();
+}
+
+function enterChoose() {
+  const d = current.data;
+  camX = current.off;
+  bird.x = current.off + d.start[0];
+  bird.y = d.start[1];
+  showSceneText(d);
+  setupSlider(d.choice);
+  timeTotal = chooseTime(score);
+  timeLeft = timeTotal;
+  state = 'choose';
+  ui.controls.classList.remove('disabled');
+  updateDebugPath();
+}
+
+function launch() {
+  if (state !== 'choose') return;
+  const value = parseFloat(ui.slider.value);
+  const pts = computePath(current, value);
+  if (!pts) return;
+  flight = { pts: buildFlight(pts, current.data), pos: 0, speed: flySpeed(score) };
+  state = 'fly';
+  ui.controls.classList.add('disabled');
+  ui.timerBar.style.width = '0%';
+  placeBird(0);
+}
+
+function buildFlight(raw, d) {
+  let pts = raw.filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]));
+  if (pts.length === 0) pts = [d.start.slice()];
+  if (pts.length === 1) pts.push([pts[0][0] + 1, pts[0][1]]);
+  // if the path stops before the exit, continue it in a straight line
+  const [ax, ay] = pts[pts.length - 2], [bx, by] = pts[pts.length - 1];
+  if (bx < W) {
+    let dx = bx - ax, dy = by - ay;
+    const L = Math.hypot(dx, dy) || 1;
+    dx /= L; dy /= L;
+    if (dx > 1e-6) {
+      const t = Math.min(3000, (W + 5 - bx) / dx);
+      pts.push([bx + dx * t, by + dy * t]);
+    }
+  }
+  return resample(pts);
+}
+
+function resample(pts) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length && out.length < 200000; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / STEP));
+    for (let k = 1; k <= n; k++) out.push([x0 + (x1 - x0) * k / n, y0 + (y1 - y0) * k / n]);
+  }
+  return out;
+}
+
+function updateFlight(dt) {
+  const f = flight;
+  const old = f.pos;
+  f.pos += f.speed * dt / STEP;
+  const end = Math.min(Math.floor(f.pos), f.pts.length - 1);
+  for (let i = Math.floor(old) + 1; i <= end; i++) {
+    const [x, y] = f.pts[i];
+    if (x >= W) { placeBird(i); return beginTransition(); }
+    const hit = collide(x, y, current.data);
+    if (hit) { placeBird(i); return crash(hit); }
+  }
+  if (f.pos >= f.pts.length - 1) {
+    placeBird(f.pts.length - 1);
+    return crash('The bird never reached the exit');
+  }
+  placeBird(f.pos);
+}
+
+function placeBird(pos) {
+  const pts = flight.pts;
+  const i = Math.max(0, Math.min(Math.floor(pos), pts.length - 2));
+  const t = Math.min(1, pos - i);
+  const [x0, y0] = pts[i], [x1, y1] = pts[i + 1];
+  bird.x = current.off + x0 + (x1 - x0) * t;
+  bird.y = y0 + (y1 - y0) * t;
+  if (x1 !== x0 || y1 !== y0) bird.angle = Math.atan2(y1 - y0, x1 - x0);
+}
+
+function collide(x, y, d) {
+  if (y < BIRD_R || y > H - BIRD_R) return 'Flew out of the screen';
+  for (const p of d.pipes) {
+    const hw = (p.width || PIPE_W) / 2;
+    const lo = p.gap_y - p.gap / 2, hi = p.gap_y + p.gap / 2;
+    if (circleRect(x, y, p.x - hw, 0, p.x + hw, lo) ||
+        circleRect(x, y, p.x - hw, hi, p.x + hw, H)) return 'Hit a pipe';
+  }
+  return null;
+}
+
+function circleRect(cx, cy, x0, y0, x1, y1) {
+  if (y1 <= y0) return false;
+  const nx = Math.max(x0, Math.min(cx, x1));
+  const ny = Math.max(y0, Math.min(cy, y1));
+  return (cx - nx) ** 2 + (cy - ny) ** 2 < BIRD_R * BIRD_R;
+}
+
+function crash(reason) {
+  state = 'dead';
+  deadInfo = { reason, x: bird.x, y: bird.y };
+  deadAt = performance.now();
+  shake = 1;
+  if (score > best) { best = score; saveBest(best); }
+  updateScore();
+  setTimeout(() => {
+    if (state === 'dead') showOverlay('Game over', `${reason}. Score: ${score}`, 'Play again');
+  }, 600);
+}
+
+function beginTransition() {
+  score++; updateScore();
+  next = makeScene(current.index + 1);
+  if (!next) return;
+  const [sx, sy] = next.data.start;
+  trans = { t: 0, dur: 1.2, x0: bird.x, y0: bird.y, cam0: camX,
+            x1: next.off + sx, y1: sy, cam1: next.off };
+  state = 'transition';
+  showSceneText(next.data);   // gives the player time to read the next banner
+}
+
+function updateTransition(dt) {
+  trans.t = Math.min(1, trans.t + dt / trans.dur);
+  const e = ease(trans.t);
+  const px = bird.x, py = bird.y;
+  camX = lerp(trans.cam0, trans.cam1, e);
+  bird.x = lerp(trans.x0, trans.x1, e);
+  bird.y = lerp(trans.y0, trans.y1, e) + Math.sin(trans.t * Math.PI) * 40;
+  if (bird.x !== px || bird.y !== py) bird.angle = Math.atan2(bird.y - py, bird.x - px);
+  if (trans.t >= 1) { current = next; next = null; enterChoose(); }
+}
+
+// =========================================================================
+//  Main loop
+// =========================================================================
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  update(dt);
+  draw(now / 1000);
+  requestAnimationFrame(frame);
+}
+
+function update(dt) {
+  bird.flap += dt * (state === 'fly' || state === 'transition' ? 16 : 8);
+  if (shake > 0) shake = Math.max(0, shake - dt * 2.5);
+  if (state === 'choose') {
+    timeLeft -= dt;
+    const frac = Math.max(0, timeLeft) / timeTotal;
+    ui.timerBar.style.width = (100 * frac) + '%';
+    ui.timerBar.classList.toggle('low', frac < 0.3);
+    bird.angle = previewAngle();
+    if (timeLeft <= 0) launch();
+  } else if (state === 'fly') {
+    updateFlight(dt);
+  } else if (state === 'transition') {
+    updateTransition(dt);
+  }
+}
+
+function previewAngle() {
+  const c = current.data.choice;
+  return c.preview === 'angle' ? parseFloat(ui.slider.value) * Math.PI / 180 : 0;
+}
+
+// =========================================================================
+//  Drawing
+// =========================================================================
+function draw(time) {
+  ctx.save();
+  if (shake > 0) ctx.translate((Math.random() - 0.5) * 14 * shake, (Math.random() - 0.5) * 14 * shake);
+  drawBackground(time);
+  for (const s of [current, next]) if (s) drawScene(s);
+  if (state === 'choose') {
+    if (DEBUG && debugPath) drawPath(debugPath, current);
+    drawPreview();
+  }
+  const bob = (state === 'choose' || state === 'menu') ? Math.sin(time * 4) * 3 : 0;
+  drawBird(bird.x - camX, H - bird.y + bob, bird.angle, bird.flap);
+  if (state === 'dead' && deadInfo) drawCrash(time);
+  ctx.restore();
+}
+
+function drawBackground(time) {
+  const g = ctx.createLinearGradient(0, 0, 0, H);
+  g.addColorStop(0, '#101a3a');
+  g.addColorStop(1, '#070b18');
+  ctx.fillStyle = g;
+  ctx.fillRect(-20, -20, W + 40, H + 40);
+  // parallax lattice
+  ctx.fillStyle = 'rgba(140,170,255,0.13)';
+  const sp = 40, ox = -((camX * 0.4) % sp);
+  for (let x = ox; x < W + sp; x += sp)
+    for (let y = 20; y < H; y += sp) {
+      ctx.beginPath(); ctx.arc(x, y + Math.sin(time + x * 0.01) * 1.5, 1.6, 0, Math.PI * 2); ctx.fill();
+    }
+}
+
+function drawScene(s) {
+  const ox = s.off - camX;
+  if (ox > W || ox + W < 0) return;
+  const d = s.data;
+  ctx.save();
+  ctx.translate(ox, 0);
+
+  for (const r of d.regions) {
+    const y0 = r.y0 ?? 0, y1 = r.y1 ?? H, col = r.color || '#8b7fd1';
+    ctx.globalAlpha = 0.2; ctx.fillStyle = col;
+    ctx.fillRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
+    ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2;
+    ctx.strokeRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
+    if (r.label) {
+      ctx.fillStyle = col; ctx.font = '600 20px system-ui, sans-serif'; ctx.textAlign = 'right';
+      ctx.fillText(r.label, r.x1 - 10, H - y1 + 28);
+    }
+  }
+
+  for (const p of d.pipes) drawPipe(p);
+
+  for (const m of d.markers) {
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(m.x, H - m.y, 5, 0, Math.PI * 2); ctx.fill();
+    if (m.label) {
+      ctx.font = '14px system-ui, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(m.label, m.x, H - m.y + 22);
+    }
+  }
+  ctx.restore();
+}
+
+function drawPipe(p) {
+  const w = p.width || PIPE_W, hw = w / 2;
+  const lo = p.gap_y - p.gap / 2, hi = p.gap_y + p.gap / 2;
+  pipeRect(p.x - hw, H - lo, w, lo, 'top');   // bottom pipe, cap on its top
+  pipeRect(p.x - hw, 0, w, H - hi, 'bottom'); // top pipe, cap on its bottom
+}
+
+function pipeRect(x, y, w, h, capSide) {
+  if (h <= 0) return;
+  const g = ctx.createLinearGradient(x, 0, x + w, 0);
+  g.addColorStop(0, '#2c9c4a'); g.addColorStop(0.45, '#7be08f'); g.addColorStop(1, '#1f7a38');
+  ctx.fillStyle = g; ctx.strokeStyle = '#0d3b1b'; ctx.lineWidth = 2;
+  ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h);
+  const capH = Math.min(22, h), cx = x - 5, cw = w + 10;
+  const cy = capSide === 'top' ? y : y + h - capH;
+  ctx.fillRect(cx, cy, cw, capH); ctx.strokeRect(cx, cy, cw, capH);
+}
+
+function drawPreview() {
+  const c = current.data.choice;
+  const x = bird.x - camX, y = H - bird.y;
+  const v = parseFloat(ui.slider.value);
+  if (c.preview === 'angle') {
+    const a = v * Math.PI / 180, L = 110;
+    const ex = x + Math.cos(a) * L, ey = y - Math.sin(a) * L;
+    ctx.strokeStyle = 'rgba(255,204,51,0.9)'; ctx.lineWidth = 3; ctx.setLineDash([8, 6]);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(ex, ey); ctx.stroke(); ctx.setLineDash([]);
+    ctx.fillStyle = 'rgba(255,204,51,0.9)';
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(ex - Math.cos(a - 0.4) * 14, ey + Math.sin(a - 0.4) * 14);
+    ctx.lineTo(ex - Math.cos(a + 0.4) * 14, ey + Math.sin(a + 0.4) * 14);
+    ctx.closePath(); ctx.fill();
+  } else {
+    ctx.fillStyle = '#ffcc33'; ctx.font = '600 16px system-ui, sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText(`${fmt(v)} ${c.unit}`, x, y - 28);
+  }
+}
+
+function drawPath(pts, s) {
+  const ox = s.off - camX;
+  ctx.strokeStyle = 'rgba(255,90,90,0.8)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+  ctx.beginPath();
+  pts.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, H - y) : ctx.moveTo(ox + x, H - y)));
+  ctx.stroke(); ctx.setLineDash([]);
+}
+
+function drawBird(x, y, angle, flap) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(-angle);
+  ctx.lineWidth = 2; ctx.strokeStyle = '#6b4700';
+  ctx.fillStyle = '#ffcc33';
+  ctx.beginPath(); ctx.ellipse(0, 0, 17, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  const wy = Math.sin(flap) * 5;
+  ctx.fillStyle = '#fff1bf';
+  ctx.beginPath(); ctx.ellipse(-5, 2 + wy * 0.6, 8, 5, -0.3 + wy * 0.06, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#fff';
+  ctx.beginPath(); ctx.arc(7, -5, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = '#000';
+  ctx.beginPath(); ctx.arc(8.5, -5, 2, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = '#ff7a1a';
+  ctx.beginPath(); ctx.moveTo(14, -1); ctx.lineTo(24, 2); ctx.lineTo(14, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+function drawCrash(time) {
+  const x = deadInfo.x - camX, y = H - deadInfo.y;
+  const r = 20 + ((time * 40) % 30);
+  ctx.strokeStyle = 'rgba(255,80,80,0.8)'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.stroke();
+}
+
+// =========================================================================
+//  UI helpers
+// =========================================================================
+function showSceneText(d) {
+  ui.banner.textContent = d.title;
+  ui.info.textContent = d.info;
+  renderMath(ui.banner);
+  renderMath(ui.info);
+}
+
+function renderMath(el) {
+  if (window.renderMathInElement) {
+    renderMathInElement(el, {
+      delimiters: [{ left: '$', right: '$', display: false }],
+      throwOnError: false,
+    });
+  }
+}
+
+function setupSlider(c) {
+  ui.slider.min = c.min; ui.slider.max = c.max; ui.slider.step = c.step;
+  ui.slider.value = c.default;
+  ui.label.textContent = c.label;
+  updateValue();
+}
+
+function updateValue() {
+  const c = current ? current.data.choice : { unit: '°' };
+  ui.value.textContent = `${fmt(parseFloat(ui.slider.value))} ${c.unit}`.trim();
+}
+
+function updateDebugPath() {
+  debugPath = (DEBUG && state === 'choose') ? computePath(current, parseFloat(ui.slider.value)) : null;
+}
+
+function nudge(dir) {
+  const s = ui.slider, step = parseFloat(s.step) || 1;
+  s.value = Math.min(parseFloat(s.max), Math.max(parseFloat(s.min), parseFloat(s.value) + dir * step));
+  updateValue(); updateDebugPath();
+}
+
+function updateScore() { ui.score.textContent = score; ui.best.textContent = best; }
+
+function showOverlay(title, text, btn, pre = '') {
+  ui.oTitle.textContent = title;
+  ui.oText.textContent = text;
+  ui.oPre.textContent = pre; ui.oPre.hidden = !pre;
+  ui.oBtn.textContent = btn || ''; ui.oBtn.hidden = !btn;
+  ui.overlay.hidden = false;
+}
+function hideOverlay() { ui.overlay.hidden = true; }
+
+function showError(title, msg) {
+  state = 'error';
+  ui.controls.classList.add('disabled');
+  showOverlay('Something went wrong', title, 'Reload', msg);
+}
+
+function loadBest() { try { return parseInt(localStorage.getItem('nanoFlappyBest') || '0', 10) || 0; } catch { return 0; } }
+function saveBest(v) { try { localStorage.setItem('nanoFlappyBest', String(v)); } catch { /* ignore */ } }
+
+const lerp = (a, b, t) => a + (b - a) * t;
+const ease = t => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
+const fmt = v => (Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(v * 100) / 100) : v.toFixed(2));
+
+// =========================================================================
+//  Input
+// =========================================================================
+function primaryAction() {
+  if (state === 'menu') startGame();
+  else if (state === 'dead' && performance.now() - deadAt > 600) startGame();
+  else if (state === 'choose') launch();
+}
+
+addEventListener('keydown', e => {
+  if (e.target === ui.editor) return;
+  if (e.code === 'Space' || e.code === 'Enter') {
+    e.preventDefault();
+    if (state === 'error') return;
+    primaryAction();
+  } else if (state === 'choose' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
+    e.preventDefault();
+    nudge(e.code === 'ArrowRight' || e.code === 'ArrowUp' ? 1 : -1);
+  }
+});
+
+ui.slider.addEventListener('input', () => { updateValue(); updateDebugPath(); });
+ui.launch.addEventListener('click', e => { e.currentTarget.blur(); launch(); });
+ui.oBtn.addEventListener('click', e => {
+  e.currentTarget.blur();
+  if (state === 'error') location.reload(); else primaryAction();
+});
+canvas.addEventListener('click', () => { if (state === 'menu' || state === 'dead') primaryAction(); });
+ui.showCode.addEventListener('click', () => {
+  const open = ui.codeBox.hidden;
+  ui.codeBox.hidden = !open;
+  ui.showCode.textContent = open ? 'Hide the code' : 'Show the code';
+  ui.showCode.blur();
+});
+ui.run.addEventListener('click', e => { e.currentTarget.blur(); applyCode(); });
+ui.resetCode.addEventListener('click', e => { e.currentTarget.blur(); ui.editor.value = PY_SOURCE; applyCode(); });
+ui.saveFile.addEventListener('click', e => { e.currentTarget.blur(); saveAsFile(); });
+ui.editor.addEventListener('keydown', e => {
+  if (e.key === 'Tab') {                          // Tab writes 4 spaces instead of leaving the box
+    e.preventDefault();
+    ui.editor.setRangeText('    ', ui.editor.selectionStart, ui.editor.selectionEnd, 'end');
+  } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+    e.preventDefault(); applyCode();
+  }
+});
+
+// =========================================================================
+//  The code box: run edited code, keep it across refreshes, save it into the file
+// =========================================================================
+const CODE_KEY = 'nanoFlappyCode';
+
+async function applyCode() {
+  if (!pyodide) { setCodeStatus('Python is not loaded yet.'); return; }
+  const code = ui.editor.value;
+  if (/<\/script/i.test(code)) { showConsole('The code cannot contain the text "</' + 'script".'); return; }
+  ui.run.disabled = true;
+  setCodeStatus('Running…');
+  try {
+    await loadCode(code);
+  } catch (e) {
+    showConsole(String((e && e.message) || e));
+    setCodeStatus('Error, see below. The game keeps using the previous code.');
+    ui.run.disabled = false;
+    return;
+  }
+  ui.run.disabled = false;
+  showConsole('');
+  if (code === PY_SOURCE) {
+    clearSavedCode();
+    setCodeStatus('Running the original code.');
+  } else {
+    saveCode(code);
+    setCodeStatus('Running your edited code (kept in this browser). "Save as file" keeps it for good.');
+  }
+  backToMenu('Code updated', 'Press Start to play with the new physics.');
+}
+
+function backToMenu(title, text) {
+  state = 'menu';
+  current = next = null; flight = trans = null; deadInfo = null;
+  score = 0; updateScore();
+  camX = 0; bird.x = 200; bird.y = H / 2; bird.angle = 0;
+  ui.controls.classList.add('disabled');
+  ui.timerBar.style.width = '0%';
+  ui.banner.textContent = 'Nano Flappy'; ui.info.textContent = '';
+  showOverlay(title, text, 'Start');
+}
+
+function saveAsFile() {
+  const code = ui.editor.value.replace(/\s*$/, '\n');
+  if (/<\/script/i.test(code)) { showConsole('The code cannot contain the text "</' + 'script".'); return; }
+  const tag = '<script type="text/plain" id="py-src">';
+  const i = PAGE_HTML.indexOf(tag), j = PAGE_HTML.indexOf('</' + 'script>', i);
+  const html = PAGE_HTML.slice(0, i + tag.length) + '\n' + code + PAGE_HTML.slice(j);
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+  a.download = 'nano-flappy.html';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  setCodeStatus('Downloaded nano-flappy.html with this code. Replace your old file with it.');
+}
+
+// edits are kept per original code: if the file itself changes, old edits are dropped
+function loadSavedCode() {
+  try {
+    const s = JSON.parse(localStorage.getItem(CODE_KEY) || 'null');
+    return s && s.orig === PY_SOURCE && s.code !== PY_SOURCE ? s.code : null;
+  } catch { return null; }
+}
+function saveCode(code) { try { localStorage.setItem(CODE_KEY, JSON.stringify({ orig: PY_SOURCE, code })); } catch { /* ignore */ } }
+function clearSavedCode() { try { localStorage.removeItem(CODE_KEY); } catch { /* ignore */ } }
+
+function setCodeStatus(t) { ui.codeStatus.textContent = t; }
+function showConsole(t) { ui.console.textContent = t; ui.console.hidden = !t; }
+
+// =========================================================================
+//  Start
+// =========================================================================
+async function init() {
+  updateScore();
+  ui.editor.value = PY_SOURCE;
+  requestAnimationFrame(frame);
+  showOverlay('Loading…', 'Starting Python in your browser (a few seconds the first time).');
+  try {
+    await initPython();
+  } catch (e) {
+    const offline = navigator.onLine === false || !window.loadPyodide;
+    showError(offline ? 'Python could not be downloaded. The game needs an internet connection.'
+                      : 'The Python code could not be loaded', String((e && e.message) || e));
+    return;
+  }
+  state = 'menu';
+  showOverlay('Nano Flappy',
+    `Each obstacle is a nanoscale phenomenon. Read the banner, pick the right value before time runs out, and get the bird through the gaps.`,
+    'Start');
+}
+
+init();
+</script>
+</body>
+</html>
