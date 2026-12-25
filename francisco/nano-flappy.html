@@ -652,7 +652,7 @@ function update(dt) {
   bird.flap += dt * (state === 'fly' || state === 'transition' ? 16 : 8);
   if (shake > 0) shake = Math.max(0, shake - dt * 2.5);
   if (state === 'choose') {
-    timeLeft -= dt;
+    if (!DEBUG) timeLeft -= dt;          // in debug mode the timer is paused
     const frac = Math.max(0, timeLeft) / timeTotal;
     ui.timerBar.style.width = (100 * frac) + '%';
     ui.timerBar.classList.toggle('low', frac < 0.3);
@@ -679,7 +679,7 @@ function draw(time) {
   drawBackground(time);
   for (const s of [current, next]) if (s) drawScene(s);
   if (state === 'choose') {
-    if (DEBUG && debugPath) drawPath(debugPath, current);
+    if (DEBUG && debugPath) { drawPath(debugPath, current); drawAngles(debugPath, current); }
     drawPreview();
   }
   const bob = (state === 'choose' || state === 'menu') ? Math.sin(time * 4) * 3 : 0;
@@ -780,6 +780,62 @@ function drawPath(pts, s) {
   ctx.beginPath();
   pts.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, H - y) : ctx.moveTo(ox + x, H - y)));
   ctx.stroke(); ctx.setLineDash([]);
+}
+
+// debug: the normal where the path enters the first region, with the angles
+// before (θ₁) and after (θ₂) the surface, measured from the normal
+function drawAngles(pts, s) {
+  const reg = s.data.regions[0];
+  if (!reg || pts.length < 2) return;
+  const xs = reg.x0;
+  // find the point where the path reaches the surface x = x0
+  let k = -1;
+  for (let i = 1; i < pts.length; i++) {
+    if ((pts[i - 1][0] - xs) * (pts[i][0] - xs) <= 0 && pts[i][0] !== pts[i - 1][0]) { k = i; break; }
+  }
+  if (k < 0) return;
+  const [ax, ay] = pts[k - 1], [bx, by] = pts[k];
+  const t = (xs - ax) / (bx - ax);
+  const px = xs, py = ay + (by - ay) * t;
+  const a1 = Math.atan2(by - ay, bx - ax);              // direction before the surface
+  let a2 = a1;                                           // direction after it
+  if (Math.abs(bx - xs) < 1e-6 && k + 1 < pts.length) {
+    const [cx, cy] = pts[k + 1];
+    if (cx !== bx || cy !== by) a2 = Math.atan2(cy - by, cx - bx);
+  }
+  const ox = s.off - camX, X = ox + px, Y = H - py;
+  // the normal (horizontal, since the surface is vertical)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
+  ctx.beginPath(); ctx.moveTo(X - 150, Y); ctx.lineTo(X + 150, Y); ctx.stroke();
+  ctx.setLineDash([]);
+  const R = 70;
+  const arc = (from, delta, col) => {
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath();
+    for (let i = 0; i <= 30; i++) {
+      const a = from + delta * i / 30;
+      const x = X + R * Math.cos(a), y = Y - R * Math.sin(a);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+  };
+  const label = (text, x, y, align, col) => {
+    ctx.font = '600 18px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = align;
+    const w = ctx.measureText(text).width, x0 = align === 'right' ? x - w : x;
+    ctx.fillStyle = 'rgba(7,11,24,0.85)';
+    ctx.fillRect(x0 - 6, y - 13, w + 12, 26);
+    ctx.fillStyle = col; ctx.fillText(text, x, y);
+  };
+  const deg = a => `${(a * 180 / Math.PI).toFixed(1).replace('-', '−')}°`;
+  const side = a => (Math.sin(a) >= 0 ? -1 : 1);   // label above (-1) or below (+1) the normal, next to its arc
+  // θ₁: between the normal (pointing back, to the left) and the incoming ray
+  arc(Math.PI, a1, '#ffcc33');
+  label(`θ₁ = ${deg(a1)}`, X - R - 10, Y + side(Math.PI + a1) * 22, 'right', '#ffcc33');
+  // θ₂: between the normal (pointing forward) and the ray after the surface
+  arc(0, a2, '#5fe0c0');
+  label(`θ₂ = ${deg(a2)}`, X + R + 10, Y + side(a2) * 22, 'left', '#5fe0c0');
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(X, Y, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
 }
 
 function drawBird(x, y, angle, flap) {
