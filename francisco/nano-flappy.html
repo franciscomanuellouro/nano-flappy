@@ -35,7 +35,7 @@ header { min-height: 64px; }
   overflow: hidden;
   box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
 }
-canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 600; }
+canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 600; cursor: crosshair; }
 
 #timer { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: rgba(255, 255, 255, 0.08); }
 #timer-bar { height: 100%; width: 0; background: var(--accent); }
@@ -124,7 +124,7 @@ button:hover { filter: brightness(1.08); }
     <output id="choice-value">0°</output>
     <button id="launch">Launch ▶</button>
   </div>
-  <p id="help">← → to adjust · Space to launch · the timer launches for you when it runs out</p>
+  <p id="help">Move the mouse to aim · click to launch · (← → and Space also work) · the timer launches for you when it runs out</p>
 
   <section id="code-section">
     <button id="show-code">Show the code</button>
@@ -176,6 +176,9 @@ The dict returned by setup() can contain:
     "pipes":  the obstacles. Each pipe fills the whole height except a gap
               [{"x": 500, "gap_y": 300, "gap": 100, "width": 56}]
     "markers": labelled dots (only drawn)  [{"x": 500, "y": 300, "label": "focus"}]
+    "hint_theta1": True/False, shows theta1 where the path meets the first region
+    "hint_inside": a length in game units of the path shown inside that region
+                   (0 = none). Both are help for the player while aiming.
 
 Anything else you put in the dict is ignored by the game but is passed back
 to path(choice, scene), so you can store physical parameters there.
@@ -210,27 +213,37 @@ def straight_line(x0, y0, angle_deg, x_end=W):
 # ---------------------------------------------------------------------------
 def level1_setup(difficulty):
     #Pipe positin parameters
-    low_limit_pipe  = 150
-    high_limit_pipe = 400
-    y_pipes = random.randint(low_limit_pipe, high_limit_pipe)
+    top_pipe_limit  = 195
+    bottom_pipe_limit = 405
     x_start = 500
-    gap = max(55, 130 - 6 * difficulty)
+    min_gap = 56*math.tan(math.radians(41))+2*13/(math.cos(math.radians(41)))
+    gap = max(min_gap+5, 130 - 6 * difficulty)
+    y_pipes = random.randint(int(top_pipe_limit-gap/2), int(bottom_pipe_limit+gap/2))
 
     #Bird position
     #y0_bird = random.randint(100, 500)
     y0_bird = 300
     #Medium
-    x0_medium = x_start - random.randint(150, 200)
-    n_negative = - 1 - random.random()
+    x0_medium = x_start - 150
+    #Parameters
+    nu_p, F, nu_0, gamma, Gamma = 19.0, 0.3, 7.9, 0.2, 0.2
+    nu = random.uniform(7.92, 9.0) 
+    eps = (1 - nu_p**2 / (nu**2 + 1j*nu*gamma)).real 
+    mu  = (1 - F*nu**2 / (nu**2 - nu_0**2 + 1j*nu*Gamma)).real
+    n_negative = -math.sqrt(mu*eps)
+    #n_negative = random.uniform(-4.8, -1.0)
     x_medium_end = 750
     return {
         "title": f"Level 1: the bird is now a photon entering a medium with negative refractive index n = {n_negative:.2f}",
         "info": r"Tip: Snell's law $n_1 \sin\theta_1 = n_2 \sin\theta_2$ !!",
-        "choice": {"label": "Entry angle", "unit": "°", "min": -90, "max": 90,
+        "choice": {"label": "Entry angle", "unit": "°", "min": -41, "max": 41,
                    "step": 1, "default": 0, "preview": "angle"},
         "start": [30, y0_bird],
         "regions": [{"x0": x0_medium, "x1": x_medium_end, "label": f"n = {n_negative:.2f}", "color": "#8b7fd1"}],
         "pipes": [{"x": x_start, "gap_y": y_pipes, "gap": gap}],
+
+        "hint_theta1": True,     # show theta1 at the medium while aiming
+        "hint_inside": 0,       # length of path shown inside the medium (0 = none)
 
         "n_negative": n_negative,
         "x_medium_start": x0_medium,
@@ -391,6 +404,7 @@ let timeLeft = 0, timeTotal = 1;
 let flight = null;       // {pts, pos, speed}
 let trans = null;
 let debugPath = null;
+let debugCheck = null;   // debug: will the current choice pass? {ok, reason, x, y}
 let deadInfo = null, deadAt = 0, shake = 0;
 
 // =========================================================================
@@ -679,7 +693,8 @@ function draw(time) {
   drawBackground(time);
   for (const s of [current, next]) if (s) drawScene(s);
   if (state === 'choose') {
-    if (DEBUG && debugPath) { drawPath(debugPath, current); drawAngles(debugPath, current); }
+    if (DEBUG && debugPath) { drawPath(debugPath, current); drawAngles(debugPath, current); drawCheck(current); }
+    else if (debugPath) drawHint(debugPath, current);
     drawPreview();
   }
   const bob = (state === 'choose' || state === 'menu') ? Math.sin(time * 4) * 3 : 0;
@@ -776,7 +791,7 @@ function drawPreview() {
 
 function drawPath(pts, s) {
   const ox = s.off - camX;
-  ctx.strokeStyle = 'rgba(255,90,90,0.8)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = debugCheck && debugCheck.ok ? 'rgba(80,230,120,0.9)' : 'rgba(255,90,90,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
   ctx.beginPath();
   pts.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, H - y) : ctx.moveTo(ox + x, H - y)));
   ctx.stroke(); ctx.setLineDash([]);
@@ -784,7 +799,7 @@ function drawPath(pts, s) {
 
 // debug: the normal where the path enters the first region, with the angles
 // before (θ₁) and after (θ₂) the surface, measured from the normal
-function drawAngles(pts, s) {
+function drawAngles(pts, s, showTheta2 = true) {
   const reg = s.data.regions[0];
   if (!reg || pts.length < 2) return;
   const xs = reg.x0;
@@ -807,7 +822,7 @@ function drawAngles(pts, s) {
   // the normal (horizontal, since the surface is vertical)
   ctx.save();
   ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
-  ctx.beginPath(); ctx.moveTo(X - 150, Y); ctx.lineTo(X + 150, Y); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(X - 150, Y); ctx.lineTo(X + (showTheta2 ? 150 : 0), Y); ctx.stroke();   // in play the normal stops at the medium
   ctx.setLineDash([]);
   const R = 70;
   const arc = (from, delta, col) => {
@@ -832,9 +847,70 @@ function drawAngles(pts, s) {
   arc(Math.PI, a1, '#ffcc33');
   label(`θ₁ = ${deg(a1)}`, X - R - 10, Y + side(Math.PI + a1) * 22, 'right', '#ffcc33');
   // θ₂: between the normal (pointing forward) and the ray after the surface
-  arc(0, a2, '#5fe0c0');
-  label(`θ₂ = ${deg(a2)}`, X + R + 10, Y + side(a2) * 22, 'left', '#5fe0c0');
+  if (showTheta2) {
+    arc(0, a2, '#5fe0c0');
+    label(`θ₂ = ${deg(a2)}`, X + R + 10, Y + side(a2) * 22, 'left', '#5fe0c0');
+  }
   ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(X, Y, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// normal play: the path up to the medium, an optional short piece inside it
+// (hint_inside, in game units) and theta1 (hint_theta1). Both are set per level in Python.
+function drawHint(pts, s) {
+  const d = s.data, reg = d.regions[0];
+  if (!reg || pts.length < 2) return;
+  const xs = reg.x0;
+  let k = -1;
+  for (let i = 1; i < pts.length; i++) {
+    if ((pts[i - 1][0] - xs) * (pts[i][0] - xs) <= 0 && pts[i][0] !== pts[i - 1][0]) { k = i; break; }
+  }
+  if (k < 0) return;
+  const [ax, ay] = pts[k - 1], [bx, by] = pts[k];
+  const t = (xs - ax) / (bx - ax), py = ay + (by - ay) * t;
+  const ox = s.off - camX;
+  const line = (list) => {
+    ctx.beginPath();
+    list.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, H - y) : ctx.moveTo(ox + x, H - y)));
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,204,51,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+  line([...pts.slice(0, k), [xs, py]]);                 // straight flight up to the medium
+  let left = d.hint_inside || 0;                         // a short piece inside the medium
+  if (left > 0) {
+    const inside = [[xs, py]];
+    let prev = [xs, py];
+    for (let i = k; i < pts.length && left > 0; i++) {
+      const [x, y] = pts[i], L = Math.hypot(x - prev[0], y - prev[1]);
+      if (L === 0) continue;
+      if (L >= left) { const f = left / L; inside.push([prev[0] + (x - prev[0]) * f, prev[1] + (y - prev[1]) * f]); left = 0; }
+      else { inside.push([x, y]); left -= L; prev = [x, y]; }
+    }
+    ctx.strokeStyle = 'rgba(95,224,192,0.85)';
+    line(inside);
+  }
+  ctx.restore();
+  if (d.hint_theta1) drawAngles(pts, s, false);
+}
+
+// debug: verdict for the current choice, and where the bird would hit
+function drawCheck(s) {
+  if (!debugCheck) return;
+  const ok = debugCheck.ok;
+  const text = ok ? '✓ WILL PASS' : `✗ WILL HIT: ${debugCheck.reason}`;
+  ctx.save();
+  ctx.font = '700 18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width;
+  ctx.fillStyle = 'rgba(7,11,24,0.85)'; ctx.fillRect(14, 18, w + 20, 32);
+  ctx.fillStyle = ok ? '#50e678' : '#ff5a5a'; ctx.fillText(text, 24, 34);
+  if (!ok) {                                   // red cross and the bird's outline at the hit point
+    const X = s.off - camX + debugCheck.x, Y = H - debugCheck.y;
+    ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(X, Y, BIRD_R, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X - 8, Y - 8); ctx.lineTo(X + 8, Y + 8);
+    ctx.moveTo(X + 8, Y - 8); ctx.lineTo(X - 8, Y + 8); ctx.stroke();
+  }
   ctx.restore();
 }
 
@@ -896,7 +972,22 @@ function updateValue() {
 }
 
 function updateDebugPath() {
-  debugPath = (DEBUG && state === 'choose') ? computePath(current, parseFloat(ui.slider.value)) : null;
+  const d = (state === 'choose' && current) ? current.data : null;
+  const wantHint = d && (d.hint_theta1 || d.hint_inside > 0);
+  debugPath = (d && (DEBUG || wantHint)) ? computePath(current, parseFloat(ui.slider.value)) : null;
+  debugCheck = (DEBUG && debugPath) ? predictFlight(debugPath, current.data) : null;
+}
+
+// debug: run the same collision test as the real flight, without flying
+function predictFlight(raw, d) {
+  const pts = buildFlight(raw, d);
+  for (const [x, y] of pts) {
+    if (x >= W) return { ok: true };
+    const hit = collide(x, y, d);
+    if (hit) return { ok: false, reason: hit, x, y };
+  }
+  const [x, y] = pts[pts.length - 1];
+  return { ok: false, reason: 'The bird never reached the exit', x, y };
 }
 
 function nudge(dir) {
@@ -956,7 +1047,27 @@ ui.oBtn.addEventListener('click', e => {
   e.currentTarget.blur();
   if (state === 'error') location.reload(); else primaryAction();
 });
-canvas.addEventListener('click', () => { if (state === 'menu' || state === 'dead') primaryAction(); });
+// mouse aiming: the bird points at the mouse, a click launches it
+canvas.addEventListener('pointermove', aimAtPointer);
+canvas.addEventListener('click', e => {
+  if (state === 'choose') { aimAtPointer(e); launch(); }
+  else if (state === 'menu' || state === 'dead') primaryAction();
+});
+
+function aimAtPointer(e) {
+  if (state !== 'choose' || !current) return;
+  const c = current.data.choice;
+  if (c.preview !== 'angle') return;                // only levels where the choice is an angle
+  const r = canvas.getBoundingClientRect();
+  const mx = camX + (e.clientX - r.left) / r.width * W;  // mouse in game units (y up)
+  const my = H - (e.clientY - r.top) / r.height * H;
+  const dx = mx - bird.x, dy = my - bird.y;
+  if (dx <= 0) return;                               // ignore the mouse behind the bird
+  const step = parseFloat(c.step) || 1;
+  let a = Math.round((Math.atan2(dy, dx) * 180 / Math.PI) / step) * step;
+  a = Math.min(c.max, Math.max(c.min, a));          // stay inside the level's allowed range
+  if (parseFloat(ui.slider.value) !== a) { ui.slider.value = a; updateValue(); updateDebugPath(); }
+}
 ui.showCode.addEventListener('click', () => {
   const open = ui.codeBox.hidden;
   ui.codeBox.hidden = !open;
