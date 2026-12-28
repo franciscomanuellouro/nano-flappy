@@ -10,14 +10,15 @@
 @import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap');
 
 :root {
-  --bg: #0f1110;
-  --panel: #171a18;
-  --border: #2e3430;
-  --text: #eef1ee;
-  --muted: #8a948e;
-  --accent: #e8ff5a;
-  --accent-ink: #111408;
-  --danger: #ff4f4f;
+  --bg: #04080F;
+  --panel: #0d131d;
+  --border: #2a303a;
+  --text: #FFFFFF;
+  --muted: #CED0CE;
+  --alabaster: #E6E8E6;
+  --accent: #F15025;
+  --accent-ink: #FFFFFF;
+  --danger: #F15025;
 }
 
 * { box-sizing: border-box; }
@@ -108,13 +109,13 @@ canvas {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; padding: 24px;
-  background: rgba(12, 14, 13, 0.88);
+  background: rgba(4, 8, 15, 0.88);
 }
 #overlay[hidden], #menu[hidden], #settings-modal[hidden] { display: none; }
 
 #menu {
   position: absolute; inset: 0; padding: 5%;
-  background: rgba(12, 14, 13, 0.94);
+  background: rgba(4, 8, 15, 0.94);
   display: flex; flex-direction: column; gap: 14px;
 }
 #menu-note {
@@ -145,7 +146,7 @@ canvas {
 }
 .card > button.level-btn:hover {
   border-color: var(--accent);
-  background: #1d211e;
+  background: #131b29;
   transform: translate(-2px, -2px);
   box-shadow: 2px 2px 0 var(--accent);
 }
@@ -173,7 +174,7 @@ canvas {
 
 #settings-modal {
   position: absolute; inset: 0;
-  background: rgba(12, 14, 13, 0.85);
+  background: rgba(4, 8, 15, 0.85);
   display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 10;
 }
 #settings-box {
@@ -211,7 +212,7 @@ canvas {
 #overlay p { font-family: "IBM Plex Mono", monospace; font-size: 14px; color: var(--muted); max-width: 560px; line-height: 1.5; }
 #overlay pre {
   max-width: 92%; max-height: 50%; overflow: auto; text-align: left;
-  background: #0a0b0a; border: 1px solid var(--border); padding: 12px; border-radius: 2px;
+  background: #04080F; border: 1px solid var(--border); padding: 12px; border-radius: 2px;
   font-size: 12px; color: #ff8a8a; white-space: pre-wrap;
 }
 
@@ -244,13 +245,13 @@ button:hover { filter: brightness(0.95); }
   display: block; width: 100%; min-height: 520px; resize: vertical;
   margin: 0; padding: 16px; border-radius: 2px;
   background: var(--panel); border: 1px solid var(--border);
-  font: 13px/1.55 "IBM Plex Mono", ui-monospace, monospace; color: #d6dcd8;
+  font: 13px/1.55 "IBM Plex Mono", ui-monospace, monospace; color: #E6E8E6;
   white-space: pre; overflow: auto; tab-size: 4;
 }
 #editor:focus { outline: none; border-color: var(--accent); }
 #console {
   margin: 10px 0 0; padding: 12px 14px; border-radius: 2px;
-  background: #090a09; border: 1px solid #4a2323;
+  background: #04080F; border: 1px solid #4a2323;
   font: 12.5px/1.5 "IBM Plex Mono", ui-monospace, monospace; color: #ff9c9c; white-space: pre-wrap; overflow-x: auto;
 }
 </style>
@@ -301,7 +302,7 @@ button:hover { filter: brightness(0.95); }
 
   <div id="info"></div>
 
-  <section id="code-section">
+  <section id="code-section" hidden>
     <button id="show-code">Show the code</button>
     <div id="code-box" hidden>
       <div id="code-head">
@@ -453,20 +454,60 @@ def level1_path(choice, scene):
 
 
 # ---------------------------------------------------------------------------
-# LEVEL 2  (placeholder)
+# LEVEL 2  (magnetization + temperature)
 # ---------------------------------------------------------------------------
+MAG_COLORS = {1: "#3fd48a", -1: "#4fb3ff"}  # green = Up (+1), blue = Down (-1)
+MAG_DT = 0.05                               # fixed time step (s) for flip probability check
+T_MIN = 0                                   # °C
+T_MAX = 100                                 # °C
+T_STEP = 5                                  # °C per scroll tick
+T_DEFAULT = 50                              # starting temperature (°C)
+
+def life_time(T):
+    # Lifetime tau(T) in seconds. T is in °C, converted to Kelvin internally.
+    # Easy to swap out for any formula later.
+    alpha = 10090.7
+    beta = -26.94
+    T_K = T + 273.15
+    return max(0.05, alpha / T_K + beta)
+
+
 def level2_setup(difficulty):
-    y0 = random.uniform(230, 370)
-    gap = max(55, 130 - 6 * difficulty)
+    # Same pipe gap-sizing and random-height logic as Level 1
+    top_pipe_limit = 195
+    bottom_pipe_limit = 405
+    x_start = 500
+    min_gap = 56 * math.tan(math.radians(41)) + 2 * 13 / math.cos(math.radians(41))
+    gap = max(min_gap + 5, 130 - 6 * difficulty)
+    y_pipes = random.randint(int(top_pipe_limit - gap / 2), int(bottom_pipe_limit + gap / 2))
+
+    y0_bird = 300
+    pipe_mag = random.choice([1, -1])
+    mag_col = MAG_COLORS[pipe_mag]
+    mag_label = "↑" if pipe_mag == 1 else "↓"
+    gap_y0 = max(0, y_pipes - gap / 2)
+    gap_y1 = min(H, y_pipes + gap / 2)
+
     return {
-        "title": "Level 2 (placeholder): the bird is now a ...",
-        "banner": "Move the mouse to aim | Click anywhere to launch",
-        "info": "Placeholder physics: the bird flies in a straight line.",
-        "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
+        "title": f"Level 2: match the pipe magnetization ({mag_label})",
+        "banner": "Aim: mouse | Temp: scroll wheel | Click to launch",
+        "info": "Match your bird's magnetization (↑/↓) to the pipe gap! Lower T slows flipping and aiming.",
+        "choice": {"label": "Entry angle", "unit": "°", "min": -41, "max": 41,
                    "step": 1, "default": 0, "preview": "angle"},
-        "start": [60, y0],
-        "regions": [{"x0": 470, "x1": 530, "label": "barrier", "color": "#4fb3ff"}],
-        "pipes": [{"x": 500, "gap_y": y0 + random.uniform(-80, 80), "gap": gap}],
+        "start": [30, y0_bird],
+        "regions": [{"x0": x_start - 28, "x1": x_start + 28, "y0": gap_y0, "y1": gap_y1,
+                     "label": mag_label, "color": mag_col}],
+        "pipes": [{"x": x_start, "gap_y": y_pipes, "gap": gap, "mag": pipe_mag}],
+
+        # Magnetization settings passed to frontend
+        "has_mag": True,
+        "mag_dt": MAG_DT,
+        "mag_colors": {"1": MAG_COLORS[1], "-1": MAG_COLORS[-1]},
+        "temp_min": T_MIN,
+        "temp_max": T_MAX,
+        "temp_step": T_STEP,
+        "temp_default": T_DEFAULT,
+        "pass_offset": 100,       # game units past the pipe's right edge to trigger a pass
     }
 
 
@@ -540,8 +581,19 @@ const PIPE_W = 56;         // default pipe width
 const BIRD_R = 13;         // bird radius used for collisions
 const STEP = 2;            // path resampling step (game units)
 
+// per-mode default timer settings (edit these to change defaults on any computer)
+const DEFAULT_TIMER = {
+  0:      { start: 8, decay: 0.4, noTimer: false }, // Level 1
+  1:      { start: 8, decay: 0.4, noTimer: false }, // Level 2
+  2:      { start: 8, decay: 0.4, noTimer: false }, // Level 3
+  random: { start: 8, decay: 0.4, noTimer: false }, // Random / Endless
+};
+
 // difficulty curves (score = number of obstacles passed)
-const chooseTime = s => Math.max(2.5, 8 - 0.4 * s);   // seconds to choose
+const chooseTime = (s, m = mode) => {
+  const { start, decay } = getTimerConfig(m);
+  return Math.max(Math.min(2.5, start), start - decay * s);   // seconds to choose
+};
 const flySpeed   = s => Math.min(900, 380 + 25 * s);  // game units per second
 
 // ---------- canvas ----------
@@ -560,7 +612,7 @@ const ui = {
   launch: $('launch'), controls: $('controls'), timerBar: $('timer-bar'), timerReadout: $('timer-readout'),
   overlay: $('overlay'), oTitle: $('overlay-title'), oText: $('overlay-text'),
   oPre: $('overlay-pre'), oBtn: $('overlay-btn'),
-  showCode: $('show-code'), codeBox: $('code-box'), editor: $('editor'),
+  codeSection: $('code-section'), showCode: $('show-code'), codeBox: $('code-box'), editor: $('editor'),
   run: $('run'), resetCode: $('reset-code'), saveFile: $('save-file'),
   codeStatus: $('code-status'), console: $('console'),
   menu: $('menu'), menuNote: $('menu-note'), cards: $('cards'),
@@ -579,6 +631,11 @@ let debugTicked = false; // the tick box in the level 1 settings modal
 let hintInsideSettings = { 0: 30, random: 30 };
 let showCountdownSettings = {};
 const showCountdown = m => showCountdownSettings[m] ?? true;
+let timerSettings = {};
+const getTimerConfig = m => ({
+  ...(DEFAULT_TIMER[m] || { start: 8, decay: 0.4, noTimer: false }),
+  ...(timerSettings[m] || {}),
+});
 let current = null;      // {index, off, level, data}
 let next = null;
 let camX = 0;
@@ -589,6 +646,12 @@ let trans = null;
 let debugPath = null;
 let debugCheck = null;   // debug: will the current choice pass? {ok, reason, x, y}
 let deadInfo = null, deadAt = 0, shake = 0;
+let birdMag = 1;         // 1 = Up, -1 = Down
+let tSinceFlip = 0;      // seconds since last magnetization flip
+let magAccum = 0;        // fixed dt accumulator for flip checks
+let currentTemp = 50;    // °C
+let currentTau = 1;      // seconds (from Python life_time)
+let targetAngle = 0;     // target aim angle (deg) for temp-smoothed aiming
 
 // =========================================================================
 //  Python bridge
@@ -608,6 +671,8 @@ def _js_setup(i, d):
 def _js_path(i, choice, scene_json):
     pts = LEVELS[i][1](float(choice), _json.loads(scene_json))
     return _json.dumps([[float(p[0]), float(p[1])] for p in pts])
+def _js_lifetime(T):
+    return float(life_time(float(T)))
 `;
 
 const PY_SOURCE = document.getElementById('py-src').textContent.replace(/^\n/, '');
@@ -623,7 +688,7 @@ async function loadCode(code) {
   pyodide.runPython(BRIDGE, { globals: ns });
   const count = ns.get('_js_count')();
   if (!count) throw new Error('LEVELS is empty.');
-  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path') };
+  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path'), lifetime: ns.get('_js_lifetime') };
   nLevels = count;
 }
 
@@ -696,6 +761,9 @@ function computePath(scene, value) {
 function startGame() {
   closeSettings();
   ui.menu.hidden = true; // Hide the level-selection window
+  ui.codeSection.hidden = true;
+  ui.codeBox.hidden = true;
+  ui.showCode.textContent = 'Show the code';
   hideOverlay();
 
   debugOn = debugTicked && mode === 0;
@@ -720,11 +788,24 @@ function enterChoose() {
   bird.y = d.start[1];
   showSceneText(d);
   setupSlider(d.choice);
-  timeTotal = chooseTime(score);
+  if (d.has_mag) {
+    birdMag = Math.random() < 0.5 ? 1 : -1;
+    tSinceFlip = 0;
+    magAccum = 0;
+    currentTemp = d.temp_default ?? 50;
+    currentTau = pyFns && pyFns.lifetime ? pyFns.lifetime(currentTemp) : 1;
+    targetAngle = parseFloat(ui.slider.value);
+  }
+  const { noTimer } = getTimerConfig(mode);
+  timeTotal = chooseTime(score, mode);
   timeLeft = timeTotal;
   state = 'choose';
   ui.controls.classList.remove('disabled');
-  if (showCountdown(mode)) {
+  if (noTimer) {
+    ui.timerBar.style.width = '0%';
+    ui.timerReadout.hidden = true;
+    ui.timerReadout.classList.remove('invisible', 'low');
+  } else if (showCountdown(mode)) {
     ui.timerReadout.hidden = false;
     ui.timerReadout.classList.remove('invisible', 'low');
     ui.timerReadout.textContent = Math.max(0, timeLeft).toFixed(1) + 's';
@@ -744,7 +825,7 @@ function launch() {
   state = 'fly';
   ui.controls.classList.add('disabled');
   ui.timerBar.style.width = '0%';
-  if (showCountdown(mode)) {
+  if (!getTimerConfig(mode).noTimer && showCountdown(mode)) {
     ui.timerReadout.classList.add('invisible');
   } else {
     ui.timerReadout.hidden = true;
@@ -785,10 +866,16 @@ function updateFlight(dt) {
   const old = f.pos;
   f.pos += f.speed * dt / STEP;
   const end = Math.min(Math.floor(f.pos), f.pts.length - 1);
+  const d = current.data;
+  let passX = W;
+  if (d.pass_offset != null && d.pipes.length > 0) {
+    const lastPipe = d.pipes[d.pipes.length - 1];
+    passX = Math.min(W, lastPipe.x + (lastPipe.width || PIPE_W) / 2 + d.pass_offset);
+  }
   for (let i = Math.floor(old) + 1; i <= end; i++) {
     const [x, y] = f.pts[i];
-    if (x >= W) { placeBird(i); return beginTransition(); }
-    const hit = collide(x, y, current.data);
+    if (x >= passX) { placeBird(i); return beginTransition(); }
+    const hit = collide(x, y, d);
     if (hit) { placeBird(i); return crash(hit); }
   }
   if (f.pos >= f.pts.length - 1) {
@@ -815,6 +902,9 @@ function collide(x, y, d) {
     const lo = p.gap_y - p.gap / 2, hi = p.gap_y + p.gap / 2;
     if (circleRect(x, y, p.x - hw, 0, p.x + hw, lo) ||
         circleRect(x, y, p.x - hw, hi, p.x + hw, H)) return 'Hit a pipe';
+    if (d.has_mag && p.mag != null && x + BIRD_R > p.x - hw && x - BIRD_R < p.x + hw && birdMag !== p.mag) {
+      return 'Magnetization mismatch';
+    }
   }
   return null;
 }
@@ -879,16 +969,47 @@ function update(dt) {
   bird.flap += dt * (state === 'fly' || state === 'transition' ? 16 : 8);
   if (shake > 0) shake = Math.max(0, shake - dt * 2.5);
   if (state === 'choose') {
-    if (!debugOn) timeLeft -= dt;          // in debug mode the timer is paused
-    const frac = Math.max(0, timeLeft) / timeTotal;
-    ui.timerBar.style.width = (100 * frac) + '%';
-    ui.timerBar.classList.toggle('low', frac < 0.3);
-    if (showCountdown(mode)) {
-      ui.timerReadout.textContent = Math.max(0, timeLeft).toFixed(1) + 's';
-      ui.timerReadout.classList.toggle('low', frac < 0.3);
+    const d = current && current.data;
+    if (d && d.has_mag) {
+      // Independent fixed-dt flip accumulator (does NOT affect player countdown timer)
+      const magDt = d.mag_dt || 0.05;
+      magAccum += dt;
+      while (magAccum >= magDt) {
+        magAccum -= magDt;
+        tSinceFlip += magDt;
+        const pFlip = 1 - Math.exp(-tSinceFlip / Math.max(0.01, currentTau));
+        if (Math.random() < pFlip) {
+          birdMag = -birdMag;
+          tSinceFlip = 0;
+        }
+      }
+      // Anti-cheat angle smoothing: lower T -> slower aiming response
+      const tNorm = Math.max(0, Math.min(1, (currentTemp - (d.temp_min ?? 0)) / Math.max(1, (d.temp_max ?? 100) - (d.temp_min ?? 0))));
+      const aimSpeed = 12 + tNorm * 140; // deg per second
+      const curA = parseFloat(ui.slider.value);
+      const diff = targetAngle - curA;
+      if (Math.abs(diff) > 0.05) {
+        const nextA = Math.abs(diff) <= aimSpeed * dt ? targetAngle : curA + Math.sign(diff) * aimSpeed * dt;
+        ui.slider.value = nextA;
+        updateValue();
+      }
     }
-    bird.angle = previewAngle();
-    if (timeLeft <= 0) launch();
+    const { noTimer } = getTimerConfig(mode);
+    if (noTimer) {
+      ui.timerBar.style.width = '0%';
+      bird.angle = previewAngle();
+    } else {
+      if (!debugOn) timeLeft -= dt;          // in debug mode the timer is paused
+      const frac = Math.max(0, timeLeft) / timeTotal;
+      ui.timerBar.style.width = (100 * frac) + '%';
+      ui.timerBar.classList.toggle('low', frac < 0.3);
+      if (showCountdown(mode)) {
+        ui.timerReadout.textContent = Math.max(0, timeLeft).toFixed(1) + 's';
+        ui.timerReadout.classList.toggle('low', frac < 0.3);
+      }
+      bird.angle = previewAngle();
+      if (timeLeft <= 0) launch();
+    }
   } else if (state === 'fly') {
     updateFlight(dt);
   } else if (state === 'transition') {
@@ -916,18 +1037,36 @@ function draw(time) {
   }
   const bob = (state === 'choose' || state === 'menu') ? Math.sin(time * 4) * 3 : 0;
   drawBird(bird.x - camX, H - bird.y + bob, bird.angle, bird.flap);
+  if (current && current.data && current.data.has_mag) {
+    const mCol = (current.data.mag_colors && current.data.mag_colors[String(birdMag)]) || (birdMag === 1 ? '#3fd48a' : '#4fb3ff');
+    const bx = bird.x - camX, by = H - bird.y + bob - 30;
+    ctx.save();
+    ctx.fillStyle = mCol;
+    ctx.font = '700 24px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(birdMag === 1 ? '↑' : '↓', bx, by);
+    if (state === 'choose') {
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = '600 18px "IBM Plex Mono", monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillText(`T = ${Math.round(currentTemp)} °C`, 16, 16);
+    }
+    ctx.restore();
+  }
   if (state === 'dead' && deadInfo) drawCrash(time);
   ctx.restore();
 }
 
 function drawBackground(time) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#141715');
-  g.addColorStop(1, '#0b0d0c');
+  g.addColorStop(0, '#0a101b');
+  g.addColorStop(1, '#04080F');
   ctx.fillStyle = g;
   ctx.fillRect(-20, -20, W + 40, H + 40);
   // parallax lattice
-  ctx.fillStyle = 'rgba(232,255,90,0.08)';
+  ctx.fillStyle = 'rgba(206,208,206,0.08)';
   const sp = 40, ox = -((camX * 0.4) % sp);
   for (let x = ox; x < W + sp; x += sp)
     for (let y = 20; y < H; y += sp) {
@@ -1294,8 +1433,22 @@ function aimAtPointer(e) {
   const step = parseFloat(c.step) || 1;
   let a = Math.round((Math.atan2(dy, dx) * 180 / Math.PI) / step) * step;
   a = Math.min(c.max, Math.max(c.min, a));          // stay inside the level's allowed range
-  if (parseFloat(ui.slider.value) !== a) { ui.slider.value = a; updateValue(); updateDebugPath(); }
+  if (current.data.has_mag) {
+    targetAngle = a;
+  } else if (parseFloat(ui.slider.value) !== a) {
+    ui.slider.value = a; updateValue(); updateDebugPath();
+  }
 }
+
+canvas.addEventListener('wheel', e => {
+  if (state !== 'choose' || !current || !current.data.has_mag) return;
+  e.preventDefault();
+  const d = current.data;
+  const step = d.temp_step ?? 5;
+  const dir = e.deltaY < 0 ? 1 : -1;
+  currentTemp = Math.min(d.temp_max ?? 100, Math.max(d.temp_min ?? 0, currentTemp + dir * step));
+  if (pyFns && pyFns.lifetime) currentTau = pyFns.lifetime(currentTemp);
+}, { passive: false });
 ui.showCode.addEventListener('click', () => {
   const open = ui.codeBox.hidden;
   ui.codeBox.hidden = !open;
@@ -1357,6 +1510,13 @@ function openSettings(m) {
     ui.settingsBody.append(hintLabel);
   }
 
+  const tCfg = getTimerConfig(m);
+
+  const noTimerLabel = document.createElement('label');
+  const noTimerBox = document.createElement('input');
+  noTimerBox.type = 'checkbox';
+  noTimerBox.checked = tCfg.noTimer;
+
   const cdLabel = document.createElement('label');
   const cdBox = document.createElement('input');
   cdBox.type = 'checkbox';
@@ -1366,7 +1526,53 @@ function openSettings(m) {
     cdBox.blur();
   });
   cdLabel.append(cdBox, 'Show countdown');
-  ui.settingsBody.append(cdLabel);
+
+  const startLabel = document.createElement('label');
+  const startInput = document.createElement('input');
+  startInput.type = 'number';
+  startInput.min = '0.5';
+  startInput.step = '0.5';
+  startInput.value = tCfg.start;
+  startInput.addEventListener('input', () => {
+    const val = parseFloat(startInput.value);
+    if (Number.isFinite(val) && val > 0) {
+      timerSettings[m] = { ...getTimerConfig(m), start: Math.max(0.5, val) };
+    }
+  });
+  startLabel.append('Start time (s):', startInput);
+
+  const decayLabel = document.createElement('label');
+  const decayInput = document.createElement('input');
+  decayInput.type = 'number';
+  decayInput.min = '0';
+  decayInput.step = '0.1';
+  decayInput.value = tCfg.decay;
+  decayInput.addEventListener('input', () => {
+    const val = parseFloat(decayInput.value);
+    if (Number.isFinite(val) && val >= 0) {
+      timerSettings[m] = { ...getTimerConfig(m), decay: val };
+    }
+  });
+  decayLabel.append('Decrease per point (s):', decayInput);
+
+  const syncTimerDisabled = () => {
+    const off = noTimerBox.checked;
+    cdBox.disabled = off;
+    startInput.disabled = off;
+    decayInput.disabled = off;
+    cdLabel.style.opacity = off ? '0.45' : '1';
+    startLabel.style.opacity = off ? '0.45' : '1';
+    decayLabel.style.opacity = off ? '0.45' : '1';
+  };
+  noTimerBox.addEventListener('change', () => {
+    timerSettings[m] = { ...getTimerConfig(m), noTimer: noTimerBox.checked };
+    syncTimerDisabled();
+    noTimerBox.blur();
+  });
+  noTimerLabel.append(noTimerBox, 'No timer');
+  syncTimerDisabled();
+
+  ui.settingsBody.append(noTimerLabel, cdLabel, startLabel, decayLabel);
 
   ui.settingsModal.hidden = false;
 }
@@ -1428,6 +1634,7 @@ function backToMenu(note = 'Choose a level') {
 }
 
 function buildMenu(note) {
+  ui.codeSection.hidden = false;
   ui.menuNote.textContent = note;
   ui.cards.textContent = '';
   for (const m of [...Array(nLevels).keys(), 'random']) {
