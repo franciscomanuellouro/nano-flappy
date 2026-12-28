@@ -5,107 +5,269 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nano Flappy</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+
 <style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap');
+
 :root {
-  --bg: #0b1020;
-  --panel: #141b33;
-  --text: #e8ecf8;
-  --muted: #9aa4c4;
-  --accent: #ffcc33;
+  --bg: #0f1110;
+  --panel: #171a18;
+  --border: #2e3430;
+  --text: #eef1ee;
+  --muted: #8a948e;
+  --accent: #e8ff5a;
+  --accent-ink: #111408;
+  --danger: #ff4f4f;
 }
+
 * { box-sizing: border-box; }
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Space Grotesk", sans-serif;
 }
-#app { max-width: 1000px; margin: 0 auto; padding: 16px 16px 48px; }
 
-header { min-height: 64px; }
-#banner { font-size: clamp(16px, 2.4vw, 22px); font-weight: 650; }
-#info { color: var(--muted); font-size: 14px; margin-top: 4px; }
+#app {
+  width: 100%;
+  max-width: min(96vw, calc((100vh - 230px) * (1000 / 600)));
+  margin: 0 auto;
+  padding: 16px 16px 28px;
+}
 
-#hud { display: flex; gap: 24px; color: var(--muted); margin: 8px 0; }
-#hud b { color: var(--text); }
+#hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: clamp(13px, 1.5vw, 15px);
+  color: var(--muted);
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+#banner {
+  color: var(--text);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(15px, 2vw, 18px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+#scores { display: flex; gap: 18px; white-space: nowrap; }
+#hud b { color: var(--accent); font-weight: 600; }
+#menu-btn { padding: 5px 14px; font-size: 13px; }
+
+#info {
+  font-family: "IBM Plex Mono", monospace;
+  color: var(--muted);
+  font-size: clamp(13px, 1.5vw, 15px);
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-left: 3px solid var(--accent);
+}
 
 #stage {
   position: relative;
-  border-radius: 12px;
+  border: 2px solid var(--border);
+  border-radius: 2px;
   overflow: hidden;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  width: 100%;
 }
-canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 600; }
 
-#timer { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: rgba(255, 255, 255, 0.08); }
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1000 / 600;
+  cursor: crosshair;
+}
+
+#timer { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: rgba(255, 255, 255, 0.06); }
 #timer-bar { height: 100%; width: 0; background: var(--accent); }
-#timer-bar.low { background: #ff5a5a; }
+#timer-bar.low { background: var(--danger); }
+
+#timer-readout {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.1;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+#timer-readout.low { color: var(--danger); }
+#timer-readout[hidden] { display: none; }
+#timer-readout.invisible { visibility: hidden; }
 
 #overlay {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; padding: 24px;
-  background: rgba(8, 12, 26, 0.8);
+  background: rgba(12, 14, 13, 0.88);
 }
-#overlay[hidden] { display: none; }
-#overlay h2 { margin: 0 0 8px; font-size: 32px; }
-#overlay p { color: var(--muted); max-width: 560px; line-height: 1.5; }
+#overlay[hidden], #menu[hidden], #settings-modal[hidden] { display: none; }
+
+#menu {
+  position: absolute; inset: 0; padding: 5%;
+  background: rgba(12, 14, 13, 0.94);
+  display: flex; flex-direction: column; gap: 14px;
+}
+#menu-note {
+  margin: 0;
+  text-align: center;
+  font-family: "IBM Plex Mono", monospace;
+  color: var(--muted);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#cards { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 12px; }
+.card { position: relative; display: flex; flex-direction: column; gap: 6px; }
+
+.card > button.level-btn {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--panel);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  border-radius: 2px;
+  padding: 8px;
+  font-size: clamp(16px, 2.2vw, 22px);
+  font-weight: 700;
+  box-shadow: none;
+  transition: border-color 0.12s, background 0.12s, transform 0.12s;
+}
+.card > button.level-btn:hover {
+  border-color: var(--accent);
+  background: #1d211e;
+  transform: translate(-2px, -2px);
+  box-shadow: 2px 2px 0 var(--accent);
+}
+.card small {
+  font-family: "IBM Plex Mono", monospace;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+
+.card > button.settings-btn {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 5px 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  font-weight: 400;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer;
+}
+.card > button.settings-btn:hover { border-color: var(--text); color: var(--text); }
+
+#settings-modal {
+  position: absolute; inset: 0;
+  background: rgba(12, 14, 13, 0.85);
+  display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 10;
+}
+#settings-box {
+  position: relative;
+  width: min(92%, 440px);
+  background: var(--panel);
+  border: 1.5px solid var(--border);
+  border-radius: 2px;
+  padding: 20px 24px 24px;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.5);
+  display: flex; flex-direction: column; gap: 16px;
+}
+#settings-title { margin: 0; font-size: 18px; font-weight: 700; padding-right: 28px; }
+#settings-close {
+  position: absolute; top: 10px; right: 10px;
+  background: transparent; color: var(--muted); border: 0;
+  padding: 2px 8px; font-size: 20px; line-height: 1.2; cursor: pointer;
+}
+#settings-close:hover { color: var(--text); }
+
+#settings-body {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px;
+  min-height: 44px; font-family: "IBM Plex Mono", monospace; color: var(--muted); font-size: 13px;
+}
+#settings-body label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); }
+#settings-body input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; height: 15px; cursor: pointer; }
+#settings-body input[type="number"] {
+  width: 68px; padding: 4px 6px; border-radius: 2px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font-family: "IBM Plex Mono", monospace; font-size: 13px; text-align: center;
+}
+#settings-body input[type="number"]:focus { outline: none; border-color: var(--accent); }
+
+#overlay h2 { margin: 0 0 8px; font-size: 32px; letter-spacing: -0.02em; }
+#overlay p { font-family: "IBM Plex Mono", monospace; font-size: 14px; color: var(--muted); max-width: 560px; line-height: 1.5; }
 #overlay pre {
   max-width: 92%; max-height: 50%; overflow: auto; text-align: left;
-  background: rgba(0, 0, 0, 0.6); padding: 12px; border-radius: 8px;
-  font-size: 12px; color: #ffb4b4; white-space: pre-wrap;
+  background: #0a0b0a; border: 1px solid var(--border); padding: 12px; border-radius: 2px;
+  font-size: 12px; color: #ff8a8a; white-space: pre-wrap;
 }
 
 button {
-  font: inherit; font-weight: 600;
-  background: var(--accent); color: #1a1300;
-  border: 0; border-radius: 8px; padding: 10px 20px; cursor: pointer;
+  font: inherit; font-weight: 700;
+  background: var(--accent); color: var(--accent-ink);
+  border: 1px solid var(--accent); border-radius: 2px;
+  padding: 9px 18px; cursor: pointer;
 }
-button:hover { filter: brightness(1.08); }
+button:hover { filter: brightness(0.95); }
 
-#controls {
-  display: flex; align-items: center; gap: 12px; margin-top: 12px;
-  background: var(--panel); padding: 12px 16px; border-radius: 12px;
+#controls { display: none !important; }
+
+#code-section { margin-top: 32px; }
+#show-code {
+  background: transparent; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 2px;
+  padding: 6px 14px; font-family: "IBM Plex Mono", monospace; font-size: 13px; font-weight: 400;
 }
-#controls.disabled { opacity: 0.45; pointer-events: none; }
-#choice { flex: 1; accent-color: var(--accent); }
-#choice-value { min-width: 90px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
-#help { color: var(--muted); font-size: 13px; }
-
-#code-section { margin-top: 40px; }
-#show-code { background: transparent; color: var(--text); border: 1px solid #2b3760; border-radius: 999px; padding: 6px 16px; font-weight: 500; }
-#show-code:hover { border-color: var(--accent); color: var(--accent); filter: none; }
+#show-code:hover { border-color: var(--accent); color: var(--accent); }
 #code-box { margin-top: 12px; }
 #code-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-#code-head button { padding: 6px 16px; border-radius: 999px; font-weight: 600; }
-#code-head button.plain { background: transparent; color: var(--text); border: 1px solid #2b3760; font-weight: 500; }
-#code-head button.plain:hover { border-color: var(--accent); color: var(--accent); filter: none; }
-#code-head button:disabled { opacity: 0.5; cursor: default; }
-#code-status { color: var(--muted); font-size: 13px; }
+#code-head button { padding: 6px 14px; font-size: 13px; }
+#code-head button.plain { background: transparent; color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+#code-head button.plain:hover { border-color: var(--accent); color: var(--accent); }
+#code-head button:disabled { opacity: 0.4; cursor: default; }
+#code-status { font-family: "IBM Plex Mono", monospace; color: var(--muted); font-size: 12.5px; }
+
 #editor {
   display: block; width: 100%; min-height: 520px; resize: vertical;
-  margin: 0; padding: 16px; border-radius: 10px; background: var(--panel); border: 1px solid #24304f;
-  font: 13px/1.55 "JetBrains Mono", Consolas, ui-monospace, monospace; color: #cfd8ee;
+  margin: 0; padding: 16px; border-radius: 2px;
+  background: var(--panel); border: 1px solid var(--border);
+  font: 13px/1.55 "IBM Plex Mono", ui-monospace, monospace; color: #d6dcd8;
   white-space: pre; overflow: auto; tab-size: 4;
 }
 #editor:focus { outline: none; border-color: var(--accent); }
 #console {
-  margin: 10px 0 0; padding: 12px 14px; border-radius: 10px; background: #05080f;
-  font: 12.5px/1.5 Consolas, ui-monospace, monospace; color: #ffb4b4; white-space: pre-wrap; overflow-x: auto;
+  margin: 10px 0 0; padding: 12px 14px; border-radius: 2px;
+  background: #090a09; border: 1px solid #4a2323;
+  font: 12.5px/1.5 "IBM Plex Mono", ui-monospace, monospace; color: #ff9c9c; white-space: pre-wrap; overflow-x: auto;
 }
 </style>
+
 </head>
 <body>
 <div id="app">
-  <header>
-    <div id="banner">Nano Flappy</div>
-    <div id="info"></div>
-  </header>
-
   <div id="hud">
-    <span>Score <b id="score">0</b></span>
-    <span>Best <b id="best">0</b></span>
+    <div id="banner">Move the mouse to aim | Click anywhere to launch</div>
+    <div id="scores">
+      <span>Score <b id="score">0</b></span>
+      <span>Best <b id="best">0</b></span>
+    </div>
+    <button id="menu-btn" hidden>Menu</button>
   </div>
+
+  <div id="timer-readout" hidden></div>
 
   <div id="stage">
     <canvas id="game"></canvas>
@@ -115,16 +277,29 @@ button:hover { filter: brightness(1.08); }
       <p id="overlay-text"></p>
       <pre id="overlay-pre" hidden></pre>
       <button id="overlay-btn" hidden>Start</button>
+      <button id="overlay-menu" hidden style="margin-top: 10px">Level menu</button>
+    </div>
+    <div id="menu" hidden>
+      <p id="menu-note"></p>
+      <div id="cards"></div>
+    </div>
+    <div id="settings-modal" hidden>
+      <div id="settings-box">
+        <button id="settings-close" aria-label="Close">×</button>
+        <h3 id="settings-title">Settings</h3>
+        <div id="settings-body"></div>
+      </div>
     </div>
   </div>
 
   <div id="controls" class="disabled">
-    <label id="choice-label" for="choice">Angle</label>
-    <input type="range" id="choice" min="-45" max="45" step="1" value="0">
-    <output id="choice-value">0°</output>
+    <label id="choice-label" for="choice" hidden>Angle</label>
+    <input type="range" id="choice" min="-45" max="45" step="1" value="0" hidden>
+    <output id="choice-value" hidden>0°</output>
     <button id="launch">Launch ▶</button>
   </div>
-  <p id="help">← → to adjust · Space to launch · the timer launches for you when it runs out</p>
+
+  <div id="info"></div>
 
   <section id="code-section">
     <button id="show-code">Show the code</button>
@@ -164,6 +339,7 @@ your functions however you like (e.g. 1 game unit = 1 nm).
 The dict returned by setup() can contain:
 
     "title":  text shown above the game, e.g. "The bird is now a photon..."
+    "banner": instruction text shown at the top above the game (optional)
     "info":   smaller line under the title (optional)
     "choice": what the player picks before launching
               {"label": "Entry angle", "unit": "°",
@@ -176,6 +352,9 @@ The dict returned by setup() can contain:
     "pipes":  the obstacles. Each pipe fills the whole height except a gap
               [{"x": 500, "gap_y": 300, "gap": 100, "width": 56}]
     "markers": labelled dots (only drawn)  [{"x": 500, "y": 300, "label": "focus"}]
+    "hint_theta1": True/False, shows theta1 where the path meets the first region
+    "hint_inside": a length in game units of the path shown inside that region
+                   (0 = none). Both are help for the player while aiming.
 
 Anything else you put in the dict is ignored by the game but is passed back
 to path(choice, scene), so you can store physical parameters there.
@@ -185,9 +364,8 @@ the trajectory. If it ends before x = 1000, the game continues it in a
 straight line.
 
 Quick tests: copy this code into a .py file and run it with normal Python.
-Play test: add ?level=2 to the end of the file's address in the browser to
-only get level 2, and ?debug to see the full predicted path while choosing
-(e.g. ...nano-flappy.html?level=1&debug).
+Play test: pick a level on the start screen. Level 1 has a "debug" tick box
+that shows the full predicted path while you choose.
 """
 
 import math
@@ -210,27 +388,38 @@ def straight_line(x0, y0, angle_deg, x_end=W):
 # ---------------------------------------------------------------------------
 def level1_setup(difficulty):
     #Pipe positin parameters
-    low_limit_pipe  = 150
-    high_limit_pipe = 400
-    y_pipes = random.randint(low_limit_pipe, high_limit_pipe)
+    top_pipe_limit  = 195
+    bottom_pipe_limit = 405
     x_start = 500
-    gap = max(55, 130 - 6 * difficulty)
+    min_gap = 56*math.tan(math.radians(41))+2*13/(math.cos(math.radians(41)))
+    gap = max(min_gap+5, 130 - 6 * difficulty)
+    y_pipes = random.randint(int(top_pipe_limit-gap/2), int(bottom_pipe_limit+gap/2))
 
     #Bird position
     #y0_bird = random.randint(100, 500)
     y0_bird = 300
     #Medium
-    x0_medium = x_start - random.randint(150, 200)
-    n_negative = - 1 - random.random()
+    x0_medium = x_start - 150
+    #Parameters
+    nu_p, F, nu_0, gamma, Gamma = 19.0, 0.3, 7.9, 0.2, 0.2
+    nu = random.uniform(7.92, 9.0) 
+    eps = (1 - nu_p**2 / (nu**2 + 1j*nu*gamma)).real 
+    mu  = (1 - F*nu**2 / (nu**2 - nu_0**2 + 1j*nu*Gamma)).real
+    n_negative = -math.sqrt(mu*eps)
+    #n_negative = random.uniform(-4.8, -1.0)
     x_medium_end = 750
     return {
         "title": f"Level 1: the bird is now a photon entering a medium with negative refractive index n = {n_negative:.2f}",
+        "banner": "Move the mouse to aim | Click anywhere to launch",
         "info": r"Tip: Snell's law $n_1 \sin\theta_1 = n_2 \sin\theta_2$ !!",
-        "choice": {"label": "Entry angle", "unit": "°", "min": -90, "max": 90,
+        "choice": {"label": "Entry angle", "unit": "°", "min": -41, "max": 41,
                    "step": 1, "default": 0, "preview": "angle"},
         "start": [30, y0_bird],
         "regions": [{"x0": x0_medium, "x1": x_medium_end, "label": f"n = {n_negative:.2f}", "color": "#8b7fd1"}],
         "pipes": [{"x": x_start, "gap_y": y_pipes, "gap": gap}],
+
+        "hint_theta1": True,     # show theta1 at the medium while aiming
+        "hint_inside": 30,       # length of path shown inside the medium (0 = none)
 
         "n_negative": n_negative,
         "x_medium_start": x0_medium,
@@ -271,6 +460,7 @@ def level2_setup(difficulty):
     gap = max(55, 130 - 6 * difficulty)
     return {
         "title": "Level 2 (placeholder): the bird is now a ...",
+        "banner": "Move the mouse to aim | Click anywhere to launch",
         "info": "Placeholder physics: the bird flies in a straight line.",
         "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
                    "step": 1, "default": 0, "preview": "angle"},
@@ -294,6 +484,7 @@ def level3_setup(difficulty):
     slope = math.tan(math.radians(random.uniform(-10, 10)))
     return {
         "title": "Level 3 (placeholder): the bird is now a ...",
+        "banner": "Move the mouse to aim | Click anywhere to launch",
         "info": "Placeholder physics: the bird flies in a straight line.",
         "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
                    "step": 1, "default": 0, "preview": "angle"},
@@ -353,10 +544,6 @@ const STEP = 2;            // path resampling step (game units)
 const chooseTime = s => Math.max(2.5, 8 - 0.4 * s);   // seconds to choose
 const flySpeed   = s => Math.min(900, 380 + 25 * s);  // game units per second
 
-const params = new URLSearchParams(location.search);
-const DEBUG = params.has('debug');
-const FORCE_LEVEL = params.has('level') ? parseInt(params.get('level'), 10) - 1 : null;
-
 // ---------- canvas ----------
 const canvas = document.getElementById('game');
 const ctx = canvas.getContext('2d');
@@ -370,27 +557,37 @@ const $ = id => document.getElementById(id);
 const ui = {
   banner: $('banner'), info: $('info'), score: $('score'), best: $('best'),
   slider: $('choice'), label: $('choice-label'), value: $('choice-value'),
-  launch: $('launch'), controls: $('controls'), timerBar: $('timer-bar'),
+  launch: $('launch'), controls: $('controls'), timerBar: $('timer-bar'), timerReadout: $('timer-readout'),
   overlay: $('overlay'), oTitle: $('overlay-title'), oText: $('overlay-text'),
   oPre: $('overlay-pre'), oBtn: $('overlay-btn'),
   showCode: $('show-code'), codeBox: $('code-box'), editor: $('editor'),
   run: $('run'), resetCode: $('reset-code'), saveFile: $('save-file'),
   codeStatus: $('code-status'), console: $('console'),
+  menu: $('menu'), menuNote: $('menu-note'), cards: $('cards'),
+  menuBtn: $('menu-btn'), oMenu: $('overlay-menu'),
+  settingsModal: $('settings-modal'), settingsTitle: $('settings-title'),
+  settingsBody: $('settings-body'), settingsClose: $('settings-close'),
 };
 
 // ---------- state ----------
 let state = 'loading';   // loading | menu | choose | fly | transition | dead | error
 let score = 0;
-let best = loadBest();
+let best = 0;
+let mode = 'random';     // a level number (0, 1, 2) or 'random'
+let debugOn = false;     // only ever true in level 1
+let debugTicked = false; // the tick box in the level 1 settings modal
+let hintInsideSettings = { 0: 30, random: 30 };
+let showCountdownSettings = {};
+const showCountdown = m => showCountdownSettings[m] ?? true;
 let current = null;      // {index, off, level, data}
 let next = null;
-let prevLevel = -1;
 let camX = 0;
 const bird = { x: 200, y: H / 2, angle: 0, flap: 0 };
 let timeLeft = 0, timeTotal = 1;
 let flight = null;       // {pts, pos, speed}
 let trans = null;
 let debugPath = null;
+let debugCheck = null;   // debug: will the current choice pass? {ok, reason, x, y}
 let deadInfo = null, deadAt = 0, shake = 0;
 
 // =========================================================================
@@ -456,6 +653,7 @@ function normalizeScene(d) {
   return {
     ...d,
     title: d.title || 'Unknown phenomenon',
+    banner: d.banner || 'Move the mouse to aim | Click anywhere to launch',
     info: d.info || '',
     start: d.start || [60, H / 2],
     regions: d.regions || [],
@@ -470,19 +668,20 @@ function normalizeScene(d) {
 }
 
 function pickLevel() {
-  if (FORCE_LEVEL !== null && FORCE_LEVEL >= 0 && FORCE_LEVEL < nLevels) return FORCE_LEVEL;
-  if (nLevels === 1) return 0;
-  let l;
-  do { l = Math.floor(Math.random() * nLevels); } while (l === prevLevel);
-  prevLevel = l;
-  return l;
+  return mode === 'random' ? Math.floor(Math.random() * nLevels) : mode;
 }
 
 function makeScene(index) {
   const level = pickLevel();
   const raw = safe(`level ${level + 1} setup`, () => JSON.parse(pyFns.setup(level, score)));
   if (!raw) return null;
-  return { index, off: index * (W + CORRIDOR), level, data: normalizeScene(raw) };
+  const data = normalizeScene(raw);
+  if (mode === 0) {
+    data.hint_inside = hintInsideSettings[0];
+  } else if (mode === 'random') {
+    data.hint_inside = hintInsideSettings.random;
+  }
+  return { index, off: index * (W + CORRIDOR), level, data };
 }
 
 function computePath(scene, value) {
@@ -493,14 +692,26 @@ function computePath(scene, value) {
 // =========================================================================
 //  Game flow
 // =========================================================================
+
 function startGame() {
+  closeSettings();
+  ui.menu.hidden = true; // Hide the level-selection window
   hideOverlay();
-  score = 0; updateScore();
-  next = null; deadInfo = null; prevLevel = -1; shake = 0;
+
+  debugOn = debugTicked && mode === 0;
+  best = loadBest(mode);
+  ui.menuBtn.hidden = false;
+  score = 0;
+  updateScore();
+  next = null;
+  flight = trans = null;
+  deadInfo = null;
+  shake = 0;
   current = makeScene(0);
   if (!current) return;
   enterChoose();
 }
+
 
 function enterChoose() {
   const d = current.data;
@@ -513,6 +724,14 @@ function enterChoose() {
   timeLeft = timeTotal;
   state = 'choose';
   ui.controls.classList.remove('disabled');
+  if (showCountdown(mode)) {
+    ui.timerReadout.hidden = false;
+    ui.timerReadout.classList.remove('invisible', 'low');
+    ui.timerReadout.textContent = Math.max(0, timeLeft).toFixed(1) + 's';
+  } else {
+    ui.timerReadout.hidden = true;
+    ui.timerReadout.classList.remove('invisible');
+  }
   updateDebugPath();
 }
 
@@ -525,6 +744,11 @@ function launch() {
   state = 'fly';
   ui.controls.classList.add('disabled');
   ui.timerBar.style.width = '0%';
+  if (showCountdown(mode)) {
+    ui.timerReadout.classList.add('invisible');
+  } else {
+    ui.timerReadout.hidden = true;
+  }
   placeBird(0);
 }
 
@@ -607,10 +831,13 @@ function crash(reason) {
   deadInfo = { reason, x: bird.x, y: bird.y };
   deadAt = performance.now();
   shake = 1;
-  if (score > best) { best = score; saveBest(best); }
+  if (score > best) { best = score; saveBest(mode, best); }
   updateScore();
   setTimeout(() => {
-    if (state === 'dead') showOverlay('Game over', `${reason}. Score: ${score}`, 'Play again');
+    if (state === 'dead') {
+      showOverlay('Game over', `${reason}. Score: ${score}`, 'Play again');
+      ui.oMenu.hidden = false;
+    }
   }, 600);
 }
 
@@ -652,10 +879,14 @@ function update(dt) {
   bird.flap += dt * (state === 'fly' || state === 'transition' ? 16 : 8);
   if (shake > 0) shake = Math.max(0, shake - dt * 2.5);
   if (state === 'choose') {
-    timeLeft -= dt;
+    if (!debugOn) timeLeft -= dt;          // in debug mode the timer is paused
     const frac = Math.max(0, timeLeft) / timeTotal;
     ui.timerBar.style.width = (100 * frac) + '%';
     ui.timerBar.classList.toggle('low', frac < 0.3);
+    if (showCountdown(mode)) {
+      ui.timerReadout.textContent = Math.max(0, timeLeft).toFixed(1) + 's';
+      ui.timerReadout.classList.toggle('low', frac < 0.3);
+    }
     bird.angle = previewAngle();
     if (timeLeft <= 0) launch();
   } else if (state === 'fly') {
@@ -679,7 +910,8 @@ function draw(time) {
   drawBackground(time);
   for (const s of [current, next]) if (s) drawScene(s);
   if (state === 'choose') {
-    if (DEBUG && debugPath) drawPath(debugPath, current);
+    if (debugOn && debugPath) { drawPath(debugPath, current); drawAngles(debugPath, current); drawCheck(current); }
+    else if (debugPath) drawHint(debugPath, current);
     drawPreview();
   }
   const bob = (state === 'choose' || state === 'menu') ? Math.sin(time * 4) * 3 : 0;
@@ -690,12 +922,12 @@ function draw(time) {
 
 function drawBackground(time) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#101a3a');
-  g.addColorStop(1, '#070b18');
+  g.addColorStop(0, '#141715');
+  g.addColorStop(1, '#0b0d0c');
   ctx.fillStyle = g;
   ctx.fillRect(-20, -20, W + 40, H + 40);
   // parallax lattice
-  ctx.fillStyle = 'rgba(140,170,255,0.13)';
+  ctx.fillStyle = 'rgba(232,255,90,0.08)';
   const sp = 40, ox = -((camX * 0.4) % sp);
   for (let x = ox; x < W + sp; x += sp)
     for (let y = 20; y < H; y += sp) {
@@ -776,10 +1008,127 @@ function drawPreview() {
 
 function drawPath(pts, s) {
   const ox = s.off - camX;
-  ctx.strokeStyle = 'rgba(255,90,90,0.8)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = debugCheck && debugCheck.ok ? 'rgba(80,230,120,0.9)' : 'rgba(255,90,90,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
   ctx.beginPath();
   pts.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, H - y) : ctx.moveTo(ox + x, H - y)));
   ctx.stroke(); ctx.setLineDash([]);
+}
+
+// debug: the normal where the path enters the first region, with the angles
+// before (θ₁) and after (θ₂) the surface, measured from the normal
+function drawAngles(pts, s, showTheta2 = true) {
+  const reg = s.data.regions[0];
+  if (!reg || pts.length < 2) return;
+  const xs = reg.x0;
+  // find the point where the path reaches the surface x = x0
+  let k = -1;
+  for (let i = 1; i < pts.length; i++) {
+    if ((pts[i - 1][0] - xs) * (pts[i][0] - xs) <= 0 && pts[i][0] !== pts[i - 1][0]) { k = i; break; }
+  }
+  if (k < 0) return;
+  const [ax, ay] = pts[k - 1], [bx, by] = pts[k];
+  const t = (xs - ax) / (bx - ax);
+  const px = xs, py = ay + (by - ay) * t;
+  const a1 = Math.atan2(by - ay, bx - ax);              // direction before the surface
+  let a2 = a1;                                           // direction after it
+  if (Math.abs(bx - xs) < 1e-6 && k + 1 < pts.length) {
+    const [cx, cy] = pts[k + 1];
+    if (cx !== bx || cy !== by) a2 = Math.atan2(cy - by, cx - bx);
+  }
+  const ox = s.off - camX, X = ox + px, Y = H - py;
+  // the normal (horizontal, since the surface is vertical)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
+  ctx.beginPath(); ctx.moveTo(X - 150, Y); ctx.lineTo(X + (showTheta2 ? 150 : 0), Y); ctx.stroke();   // in play the normal stops at the medium
+  ctx.setLineDash([]);
+  const R = 70;
+  const arc = (from, delta, col) => {
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath();
+    for (let i = 0; i <= 30; i++) {
+      const a = from + delta * i / 30;
+      const x = X + R * Math.cos(a), y = Y - R * Math.sin(a);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+  };
+  const label = (text, x, y, align, col) => {
+    ctx.font = '600 18px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = align;
+    const w = ctx.measureText(text).width, x0 = align === 'right' ? x - w : x;
+    ctx.fillStyle = 'rgba(7,11,24,0.85)';
+    ctx.fillRect(x0 - 6, y - 13, w + 12, 26);
+    ctx.fillStyle = col; ctx.fillText(text, x, y);
+  };
+  const deg = a => `${(a * 180 / Math.PI).toFixed(1).replace('-', '−')}°`;
+  const side = a => (Math.sin(a) >= 0 ? -1 : 1);   // label above (-1) or below (+1) the normal, next to its arc
+  // θ₁: between the normal (pointing back, to the left) and the incoming ray
+  arc(Math.PI, a1, '#ffcc33');
+  label(`θ₁ = ${deg(a1)}`, X - R - 10, Y + side(Math.PI + a1) * 22, 'right', '#ffcc33');
+  // θ₂: between the normal (pointing forward) and the ray after the surface
+  if (showTheta2) {
+    arc(0, a2, '#5fe0c0');
+    label(`θ₂ = ${deg(a2)}`, X + R + 10, Y + side(a2) * 22, 'left', '#5fe0c0');
+  }
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(X, Y, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// normal play: the path up to the medium, an optional short piece inside it
+// (hint_inside, in game units) and theta1 (hint_theta1). Both are set per level in Python.
+function drawHint(pts, s) {
+  const d = s.data, reg = d.regions[0];
+  if (!reg || pts.length < 2) return;
+  const xs = reg.x0;
+  let k = -1;
+  for (let i = 1; i < pts.length; i++) {
+    if ((pts[i - 1][0] - xs) * (pts[i][0] - xs) <= 0 && pts[i][0] !== pts[i - 1][0]) { k = i; break; }
+  }
+  if (k < 0) return;
+  const [ax, ay] = pts[k - 1], [bx, by] = pts[k];
+  const t = (xs - ax) / (bx - ax), py = ay + (by - ay) * t;
+  const ox = s.off - camX;
+  const line = (list) => {
+    ctx.beginPath();
+    list.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, H - y) : ctx.moveTo(ox + x, H - y)));
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,204,51,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+  line([...pts.slice(0, k), [xs, py]]);                 // straight flight up to the medium
+  let left = d.hint_inside || 0;                         // a short piece inside the medium
+  if (left > 0) {
+    const inside = [[xs, py]];
+    let prev = [xs, py];
+    for (let i = k; i < pts.length && left > 0; i++) {
+      const [x, y] = pts[i], L = Math.hypot(x - prev[0], y - prev[1]);
+      if (L === 0) continue;
+      if (L >= left) { const f = left / L; inside.push([prev[0] + (x - prev[0]) * f, prev[1] + (y - prev[1]) * f]); left = 0; }
+      else { inside.push([x, y]); left -= L; prev = [x, y]; }
+    }
+    ctx.strokeStyle = 'rgba(95,224,192,0.85)';
+    line(inside);
+  }
+  ctx.restore();
+  if (d.hint_theta1) drawAngles(pts, s, false);
+}
+
+// debug: verdict for the current choice, and where the bird would hit
+function drawCheck(s) {
+  if (!debugCheck) return;
+  const ok = debugCheck.ok;
+  const text = ok ? '✓ WILL PASS' : `✗ WILL HIT: ${debugCheck.reason}`;
+  ctx.save();
+  ctx.font = '700 18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width;
+  ctx.fillStyle = 'rgba(7,11,24,0.85)'; ctx.fillRect(14, 18, w + 20, 32);
+  ctx.fillStyle = ok ? '#50e678' : '#ff5a5a'; ctx.fillText(text, 24, 34);
+  if (!ok) {                                   // red cross and the bird's outline at the hit point
+    const X = s.off - camX + debugCheck.x, Y = H - debugCheck.y;
+    ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(X, Y, BIRD_R, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X - 8, Y - 8); ctx.lineTo(X + 8, Y + 8);
+    ctx.moveTo(X + 8, Y - 8); ctx.lineTo(X - 8, Y + 8); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function drawBird(x, y, angle, flap) {
@@ -811,10 +1160,10 @@ function drawCrash(time) {
 // =========================================================================
 //  UI helpers
 // =========================================================================
+
 function showSceneText(d) {
-  ui.banner.textContent = d.title;
+  ui.banner.textContent = d.banner;
   ui.info.textContent = d.info;
-  renderMath(ui.banner);
   renderMath(ui.info);
 }
 
@@ -840,7 +1189,22 @@ function updateValue() {
 }
 
 function updateDebugPath() {
-  debugPath = (DEBUG && state === 'choose') ? computePath(current, parseFloat(ui.slider.value)) : null;
+  const d = (state === 'choose' && current) ? current.data : null;
+  const wantHint = d && (d.hint_theta1 || d.hint_inside > 0);
+  debugPath = (d && (debugOn || wantHint)) ? computePath(current, parseFloat(ui.slider.value)) : null;
+  debugCheck = (debugOn && debugPath) ? predictFlight(debugPath, current.data) : null;
+}
+
+// debug: run the same collision test as the real flight, without flying
+function predictFlight(raw, d) {
+  const pts = buildFlight(raw, d);
+  for (const [x, y] of pts) {
+    if (x >= W) return { ok: true };
+    const hit = collide(x, y, d);
+    if (hit) return { ok: false, reason: hit, x, y };
+  }
+  const [x, y] = pts[pts.length - 1];
+  return { ok: false, reason: 'The bird never reached the exit', x, y };
 }
 
 function nudge(dir) {
@@ -852,22 +1216,33 @@ function nudge(dir) {
 function updateScore() { ui.score.textContent = score; ui.best.textContent = best; }
 
 function showOverlay(title, text, btn, pre = '') {
+  closeSettings();
   ui.oTitle.textContent = title;
   ui.oText.textContent = text;
   ui.oPre.textContent = pre; ui.oPre.hidden = !pre;
   ui.oBtn.textContent = btn || ''; ui.oBtn.hidden = !btn;
+  ui.oMenu.hidden = true;
+  ui.menu.hidden = true;
   ui.overlay.hidden = false;
 }
 function hideOverlay() { ui.overlay.hidden = true; }
 
 function showError(title, msg) {
   state = 'error';
+  ui.menuBtn.hidden = true;
   ui.controls.classList.add('disabled');
   showOverlay('Something went wrong', title, 'Reload', msg);
 }
 
-function loadBest() { try { return parseInt(localStorage.getItem('nanoFlappyBest') || '0', 10) || 0; } catch { return 0; } }
-function saveBest(v) { try { localStorage.setItem('nanoFlappyBest', String(v)); } catch { /* ignore */ } }
+// one best score per choice; random carries over the best from the previous version
+const bestKey = m => 'nanoFlappyBest_' + (m === 'random' ? 'random' : m + 1);
+function loadBest(m) {
+  try {
+    const v = localStorage.getItem(bestKey(m)) ?? (m === 'random' ? localStorage.getItem('nanoFlappyBest') : null);
+    return parseInt(v || '0', 10) || 0;
+  } catch { return 0; }
+}
+function saveBest(m, v) { try { localStorage.setItem(bestKey(m), String(v)); } catch { /* ignore */ } }
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -877,13 +1252,13 @@ const fmt = v => (Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(
 //  Input
 // =========================================================================
 function primaryAction() {
-  if (state === 'menu') startGame();
-  else if (state === 'dead' && performance.now() - deadAt > 600) startGame();
+  if (state === 'dead' && performance.now() - deadAt > 600) startGame();
   else if (state === 'choose') launch();
 }
 
 addEventListener('keydown', e => {
-  if (e.target === ui.editor) return;
+  if (e.target === ui.editor || state === 'menu') return;
+  if (e.target.closest && e.target.closest('button, input[type=checkbox], input[type=number]')) return;   // let them work normally
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();
     if (state === 'error') return;
@@ -900,7 +1275,27 @@ ui.oBtn.addEventListener('click', e => {
   e.currentTarget.blur();
   if (state === 'error') location.reload(); else primaryAction();
 });
-canvas.addEventListener('click', () => { if (state === 'menu' || state === 'dead') primaryAction(); });
+// mouse aiming: the bird points at the mouse, a click launches it
+canvas.addEventListener('pointermove', aimAtPointer);
+canvas.addEventListener('click', e => {
+  if (state === 'choose') { aimAtPointer(e); launch(); }
+  else if (state === 'dead') primaryAction();
+});
+
+function aimAtPointer(e) {
+  if (state !== 'choose' || !current) return;
+  const c = current.data.choice;
+  if (c.preview !== 'angle') return;                // only levels where the choice is an angle
+  const r = canvas.getBoundingClientRect();
+  const mx = camX + (e.clientX - r.left) / r.width * W;  // mouse in game units (y up)
+  const my = H - (e.clientY - r.top) / r.height * H;
+  const dx = mx - bird.x, dy = my - bird.y;
+  if (dx <= 0) return;                               // ignore the mouse behind the bird
+  const step = parseFloat(c.step) || 1;
+  let a = Math.round((Math.atan2(dy, dx) * 180 / Math.PI) / step) * step;
+  a = Math.min(c.max, Math.max(c.min, a));          // stay inside the level's allowed range
+  if (parseFloat(ui.slider.value) !== a) { ui.slider.value = a; updateValue(); updateDebugPath(); }
+}
 ui.showCode.addEventListener('click', () => {
   const open = ui.codeBox.hidden;
   ui.codeBox.hidden = !open;
@@ -917,6 +1312,72 @@ ui.editor.addEventListener('keydown', e => {
   } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault(); applyCode();
   }
+});
+
+// =========================================================================
+//  Settings modal
+// =========================================================================
+function openSettings(m) {
+  ui.settingsTitle.textContent = m === 'random' ? 'Random / Endless Settings' : `Level ${m + 1} Settings`;
+  ui.settingsBody.textContent = '';
+
+  if (m === 0) {
+    const debugLabel = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = debugTicked;
+    box.addEventListener('change', () => { debugTicked = box.checked; box.blur(); });
+    debugLabel.append(box, 'debug');
+    ui.settingsBody.append(debugLabel);
+
+    const hintLabel = document.createElement('label');
+    const hintInput = document.createElement('input');
+    hintInput.type = 'number';
+    hintInput.min = '0';
+    hintInput.step = '1';
+    hintInput.value = hintInsideSettings[0];
+    hintInput.addEventListener('input', () => {
+      const val = parseFloat(hintInput.value);
+      hintInsideSettings[0] = Number.isFinite(val) ? Math.max(0, val) : 0;
+    });
+    hintLabel.append('hint_inside:', hintInput);
+    ui.settingsBody.append(hintLabel);
+  } else if (m === 'random') {
+    const hintLabel = document.createElement('label');
+    const hintInput = document.createElement('input');
+    hintInput.type = 'number';
+    hintInput.min = '0';
+    hintInput.step = '1';
+    hintInput.value = hintInsideSettings.random;
+    hintInput.addEventListener('input', () => {
+      const val = parseFloat(hintInput.value);
+      hintInsideSettings.random = Number.isFinite(val) ? Math.max(0, val) : 0;
+    });
+    hintLabel.append('hint_inside:', hintInput);
+    ui.settingsBody.append(hintLabel);
+  }
+
+  const cdLabel = document.createElement('label');
+  const cdBox = document.createElement('input');
+  cdBox.type = 'checkbox';
+  cdBox.checked = showCountdown(m);
+  cdBox.addEventListener('change', () => {
+    showCountdownSettings[m] = cdBox.checked;
+    cdBox.blur();
+  });
+  cdLabel.append(cdBox, 'Show countdown');
+  ui.settingsBody.append(cdLabel);
+
+  ui.settingsModal.hidden = false;
+}
+
+function closeSettings() {
+  ui.settingsModal.hidden = true;
+}
+
+ui.settingsClose.addEventListener('click', closeSettings);
+ui.settingsModal.addEventListener('click', e => {
+  if (e.target === ui.settingsModal) closeSettings();
 });
 
 // =========================================================================
@@ -947,19 +1408,54 @@ async function applyCode() {
     saveCode(code);
     setCodeStatus('Running your edited code (kept in this browser). "Save as file" keeps it for good.');
   }
-  backToMenu('Code updated', 'Press Start to play with the new physics.');
+  backToMenu('Code updated. Pick a level to try it.');
 }
 
-function backToMenu(title, text) {
+function backToMenu(note = 'Choose a level') {
+  closeSettings();
   state = 'menu';
-  current = next = null; flight = trans = null; deadInfo = null;
-  score = 0; updateScore();
-  camX = 0; bird.x = 200; bird.y = H / 2; bird.angle = 0;
+  current = next = null; flight = trans = null; deadInfo = null; debugPath = debugCheck = null;
+  score = 0; best = 0; updateScore();
+  camX = 0; shake = 0; bird.x = 200; bird.y = H / 2; bird.angle = 0;
   ui.controls.classList.add('disabled');
   ui.timerBar.style.width = '0%';
-  ui.banner.textContent = 'Nano Flappy'; ui.info.textContent = '';
-  showOverlay(title, text, 'Start');
+  ui.timerReadout.hidden = true;
+  ui.timerReadout.classList.remove('invisible');
+  ui.banner.textContent = 'Move the mouse to aim | Click anywhere to launch';
+  ui.info.textContent = '';
+  ui.menuBtn.hidden = true;
+  buildMenu(note);
 }
+
+function buildMenu(note) {
+  ui.menuNote.textContent = note;
+  ui.cards.textContent = '';
+  for (const m of [...Array(nLevels).keys(), 'random']) {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const btn = document.createElement('button');
+    btn.className = 'level-btn';
+    const small = document.createElement('small');
+    btn.append(m === 'random' ? 'Random / Endless' : `Level ${m + 1}`, small);
+    small.textContent = `Best ${loadBest(m)}`;
+    btn.addEventListener('click', () => { btn.blur(); mode = m; startGame(); });
+    card.append(btn);
+
+    const sBtn = document.createElement('button');
+    sBtn.className = 'settings-btn';
+    sBtn.textContent = '⚙ Settings';
+    sBtn.addEventListener('click', () => { sBtn.blur(); openSettings(m); });
+    card.append(sBtn);
+
+    ui.cards.append(card);
+  }
+  hideOverlay();
+  ui.menu.hidden = false;
+}
+
+ui.menuBtn.addEventListener('click', () => { ui.menuBtn.blur(); backToMenu(); });
+ui.oMenu.addEventListener('click', () => { ui.oMenu.blur(); backToMenu(); });
 
 function saveAsFile() {
   const code = ui.editor.value.replace(/\s*$/, '\n');
@@ -1004,10 +1500,7 @@ async function init() {
                       : 'The Python code could not be loaded', String((e && e.message) || e));
     return;
   }
-  state = 'menu';
-  showOverlay('Nano Flappy',
-    `Each obstacle is a nanoscale phenomenon. Read the banner, pick the right value before time runs out, and get the bird through the gaps.`,
-    'Start');
+  backToMenu();
 }
 
 init();
