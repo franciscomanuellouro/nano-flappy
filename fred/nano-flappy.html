@@ -570,31 +570,138 @@ def level2_path(choice, scene):
 
 
 # ---------------------------------------------------------------------------
-# LEVEL 3  (placeholder)
+# LEVEL 3  (Quantum dots - color matching)
 # ---------------------------------------------------------------------------
+QD_R_MIN = 1.8          # nm (blue end, ~450 nm)
+QD_R_MAX = 3.4          # nm (red end, ~620 nm)
+QD_R_STEP = 0.05        # nm per mouse-wheel tick
+QD_COLOR_DELTA = 20.0   # nm allowed color-matching tolerance (+/- delta)
+
+# Physical constants for the quantum dot optical transition energy E(R)
+QD_E_GAP_EV = 1.751
+QD_ME_EFF = 0.13 * 9.1093837e-31
+QD_MH_EFF = 0.45 * 9.1093837e-31
+QD_EPS_R = 10.6
+QD_EPS_0 = 8.8541878128e-12
+QD_HBAR = 1.054571817e-34
+QD_H = 6.62607015e-34
+QD_C = 2.99792458e8
+QD_E_CHARGE = 1.602176634e-19
+
+
+def qd_energy(R_nm):
+    """Lowest optical transition energy E(R) in eV for a QD of radius R (nm)."""
+    R = float(R_nm) * 1e-9
+    confinement_j = (QD_HBAR ** 2 * math.pi ** 2 / (2.0 * R ** 2)) * (1.0 / QD_ME_EFF + 1.0 / QD_MH_EFF)
+    coulomb_j = (1.78 * QD_E_CHARGE ** 2) / (4.0 * math.pi * QD_EPS_0 * QD_EPS_R * R)
+    return QD_E_GAP_EV + (confinement_j - coulomb_j) / QD_E_CHARGE
+
+
+def qd_wavelength(R_nm):
+    """Emission wavelength lambda(R) = hc / E(R) in nm."""
+    E_ev = qd_energy(R_nm)
+    E_j = max(1e-30, E_ev * QD_E_CHARGE)
+    return (QD_H * QD_C / E_j) * 1e9
+
+
+def wavelength_to_rgb(wl, gamma=0.8):
+    """
+    Convert wavelength in nm (380 - 750) to an (R, G, B) tuple (0 - 255)
+    using Dan Bruton's (1996) piecewise-linear approximation.
+    """
+    wl = float(wl)
+    if 380 <= wl <= 440:
+        r, g, b = -(wl - 440) / (440 - 380), 0.0, 1.0
+    elif 440 < wl <= 490:
+        r, g, b = 0.0, (wl - 440) / (490 - 440), 1.0
+    elif 490 < wl <= 510:
+        r, g, b = 0.0, 1.0, -(wl - 510) / (510 - 490)
+    elif 510 < wl <= 580:
+        r, g, b = (wl - 510) / (580 - 510), 1.0, 0.0
+    elif 580 < wl <= 645:
+        r, g, b = 1.0, -(wl - 645) / (645 - 580), 0.0
+    elif 645 < wl <= 750:
+        r, g, b = 1.0, 0.0, 0.0
+    else:
+        return (0, 0, 0)
+
+    if 380 <= wl < 420:
+        factor = 0.3 + 0.7 * (wl - 380) / (420 - 380)
+    elif 700 < wl <= 750:
+        factor = 0.3 + 0.7 * (750 - wl) / (750 - 700)
+    else:
+        factor = 1.0
+
+    to_byte = lambda c: 0 if c <= 0 else int(round(255 * ((c * factor) ** gamma)))
+    return (to_byte(r), to_byte(g), to_byte(b))
+
+
+def wavelength_to_hex(wl):
+    """Hex color string (#rrggbb) for drawing a wavelength in canvas."""
+    r, g, b = wavelength_to_rgb(wl)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
 def level3_setup(difficulty):
-    y0 = random.uniform(230, 370)
-    gap = max(55, 130 - 6 * difficulty)
-    slope = math.tan(math.radians(random.uniform(-10, 10)))
+    top_pipe_limit = 195
+    bottom_pipe_limit = 405
+    x_pipe = 560
+    min_gap = 56 * math.tan(math.radians(41)) + 2 * 13 / math.cos(math.radians(41))
+    gap = max(min_gap + 5, 130 - 6 * difficulty)
+    y_pipe = random.randint(int(top_pipe_limit - gap / 2), int(bottom_pipe_limit + gap / 2))
+
+    y0_bird = 300
+    x_start = 30
+    qd_x = (x_start + x_pipe) / 2  # 295: centered horizontally between start and tube
+    qd_y = 300                      # centered vertically in front of the bird
+
+    # Reachable wavelength bounds from QD_R_MIN and QD_R_MAX
+    wl_at_min_r = qd_wavelength(QD_R_MIN)
+    wl_at_max_r = qd_wavelength(QD_R_MAX)
+    wl_min = min(wl_at_min_r, wl_at_max_r)
+    wl_max = max(wl_at_min_r, wl_at_max_r)
+
+    # Tube color chosen uniformly in [wl_min, wl_max] (no radius attached to tube)
+    tube_wl = random.uniform(wl_min, wl_max)
+    tube_color = wavelength_to_hex(tube_wl)
+
+    # QD starts with its own random radius in [QD_R_MIN, QD_R_MAX]
+    qd_r = round(random.uniform(QD_R_MIN, QD_R_MAX) / QD_R_STEP) * QD_R_STEP
+    qd_r = max(QD_R_MIN, min(QD_R_MAX, qd_r))
+    qd_wl = qd_wavelength(qd_r)
+    qd_color = wavelength_to_hex(qd_wl)
+
     return {
-        "title": "Level 3 (placeholder): the bird is now a ...",
-        "banner": "Move the mouse to aim | Click anywhere to launch",
-        "info": "Placeholder physics: the bird flies in a straight line.",
+        "title": "Level 3: match the tube color with the quantum dot",
+        "banner": "Aim: mouse | Inside QD: scroll to tune R | Click to launch",
+        "info": "Fly into the quantum dot, scroll to tune its radius R (and color), then launch through the tube!",
         "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
                    "step": 1, "default": 0, "preview": "angle"},
-        "start": [60, y0],
-        "regions": [{"x0": 250, "x1": 850, "y0": 0, "y1": 600,
-                     "label": "medium 3", "color": "#3fd48a"}],
-        "pipes": [
-            {"x": 400, "gap_y": y0 + slope * 340, "gap": gap},
-            {"x": 750, "gap_y": y0 + slope * 690, "gap": gap},
-        ],
-        "markers": [{"x": 850, "y": 40, "label": "placeholder marker"}],
+        "start": [x_start, y0_bird],
+        "regions": [],
+        "pipes": [{"x": x_pipe, "gap_y": y_pipe, "gap": gap, "color": tube_color, "wl": tube_wl}],
+
+        # Quantum dot settings passed to frontend
+        "has_qd": True,
+        "qd": {
+            "x": qd_x,
+            "y": qd_y,
+            "r_nm": qd_r,
+            "r_min": QD_R_MIN,
+            "r_max": QD_R_MAX,
+            "r_step": QD_R_STEP,
+            "wl": qd_wl,
+            "color": qd_color,
+        },
+        "tube_wl": tube_wl,
+        "tube_color": tube_color,
+        "color_delta": QD_COLOR_DELTA,
+        "pass_offset": 100,   # Level 2 pass logic past the pipe's right edge
     }
 
 
 def level3_path(choice, scene):
-    x0, y0 = scene["start"]
+    x0, y0 = scene.get("launch_start", scene["start"])
     return straight_line(x0, y0, choice)
 
 
@@ -642,6 +749,13 @@ const MAG_ARROW = {
   alpha: 0.78,         // transparency (0 to 1)
 };
 const MAG_FIELD_LINES = 5;   // number of vertical field lines across the gap
+
+// ---------- Level 3 quantum dot settings (visual & pull-in behavior) ----------
+const QD_PULL_MODE = 'instant';  // 'instant' snaps right to center; easy to change later
+const qdVisualRadius = (r_nm, r_min, r_max) => {
+  const t = Math.max(0, Math.min(1, (r_nm - r_min) / Math.max(0.01, r_max - r_min)));
+  return 18 + t * 20;            // visual radius in game units (18 .. 38)
+};
 
 // shared default timer settings (edit these once to change defaults for all modes)
 const SHARED_SHOW_COUNTDOWN = true;
@@ -734,6 +848,13 @@ let currentTau = 1;      // seconds (from Python life_time)
 let targetAngle = 0;     // target aim angle (deg) for temp-smoothed aiming
 let currentAngle = 0;    // continuous float aim angle (avoids <input step="1"> rounding lock)
 let pipeTime = 0;        // elapsed time for smooth sine pipe oscillation
+// Level 3 quantum dot runtime state
+let qdState = 'outside'; // 'outside' | 'inside' | 'launched_out'
+let birdWl = null;       // null = colorless, number = wavelength in nm
+let birdColor = null;    // hex color matching birdWl (null = hollow circle)
+let qdR = 2.5;           // current QD radius in nm
+let qdWl = 550;          // current QD wavelength in nm
+let qdColor = '#00ff00'; // current QD hex color
 
 // =========================================================================
 //  Python bridge
@@ -755,6 +876,9 @@ def _js_path(i, choice, scene_json):
     return _json.dumps([[float(p[0]), float(p[1])] for p in pts])
 def _js_lifetime(T):
     return float(life_time(float(T)))
+def _js_qd_info(R_nm):
+    wl = qd_wavelength(float(R_nm))
+    return _json.dumps({"wl": float(wl), "color": wavelength_to_hex(wl)})
 def _js_defaults():
     return _json.dumps({
         "hint_inside": float(globals().get("HINT_INSIDE_DEFAULT", 30)),
@@ -780,7 +904,7 @@ async function loadCode(code) {
   pyodide.runPython(BRIDGE, { globals: ns });
   const count = ns.get('_js_count')();
   if (!count) throw new Error('LEVELS is empty.');
-  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path'), lifetime: ns.get('_js_lifetime'), defaults: ns.get('_js_defaults') };
+  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path'), lifetime: ns.get('_js_lifetime'), qdInfo: ns.get('_js_qd_info'), defaults: ns.get('_js_defaults') };
   nLevels = count;
   // sync JS defaults from Python (single source of truth)
   const pyDef = JSON.parse(pyFns.defaults());
@@ -908,6 +1032,15 @@ function enterChoose() {
     targetAngle = parseFloat(ui.slider.value);
     currentAngle = targetAngle;
   }
+  if (d.has_qd && d.qd) {
+    qdState = 'outside';
+    birdWl = null;
+    birdColor = null;
+    qdR = d.qd.r_nm;
+    qdWl = d.qd.wl;
+    qdColor = d.qd.color;
+    d.launch_start = d.start.slice();
+  }
   pipeTime = 0;
   const { noTimer } = getTimerConfig(mode);
   timeTotal = chooseTime(score, mode);
@@ -931,6 +1064,14 @@ function enterChoose() {
 
 function launch() {
   if (state !== 'choose') return;
+  if (current && current.data && current.data.has_qd) {
+    if (qdState === 'inside') {
+      qdState = 'launched_out';
+      current.data.launch_start = [current.data.qd.x, current.data.qd.y];
+    } else {
+      current.data.launch_start = current.data.start.slice();
+    }
+  }
   const value = (current && current.data && current.data.has_mag) ? currentAngle : parseFloat(ui.slider.value);
   const pts = computePath(current, value);
   if (!pts) return;
@@ -987,6 +1128,12 @@ function updateFlight(dt) {
   }
   for (let i = Math.floor(old) + 1; i <= end; i++) {
     const [x, y] = f.pts[i];
+    if (d.has_qd && d.qd && qdState === 'outside') {
+      const qr = qdVisualRadius(qdR, d.qd.r_min, d.qd.r_max);
+      if (Math.hypot(x - d.qd.x, y - d.qd.y) <= qr + BIRD_R) {
+        return enterQuantumDot(d);
+      }
+    }
     if (x >= passX) { placeBird(i); return beginTransition(); }
     const hit = collide(x, y, d);
     if (hit) { placeBird(i); return crash(hit); }
@@ -996,6 +1143,25 @@ function updateFlight(dt) {
     return crash('The bird never reached the exit');
   }
   placeBird(f.pos);
+}
+
+// Easy-to-modify hook for how the bird is pulled into the quantum dot
+function enterQuantumDot(d) {
+  qdState = 'inside';
+  birdWl = qdWl;
+  birdColor = qdColor;
+  if (QD_PULL_MODE === 'instant') {
+    bird.x = current.off + d.qd.x;
+    bird.y = d.qd.y;
+    bird.angle = 0;
+  }
+  d.launch_start = [d.qd.x, d.qd.y];
+  flight = null;
+  state = 'choose';
+  ui.controls.classList.remove('disabled');
+  if (!getTimerConfig(mode).noTimer && showCountdown(mode)) {
+    ui.timerReadout.classList.remove('invisible');
+  }
 }
 
 function placeBird(pos) {
@@ -1017,6 +1183,12 @@ function collide(x, y, d) {
         circleRect(x, y, p.x - hw, hi, p.x + hw, H)) return 'Hit a pipe';
     if (d.has_mag && p.mag != null && x + BIRD_R > p.x - hw && x - BIRD_R < p.x + hw && birdMag !== p.mag) {
       return 'Magnetization mismatch';
+    }
+    if (d.has_qd && p.wl != null && x + BIRD_R > p.x - hw && x - BIRD_R < p.x + hw) {
+      const delta = d.color_delta ?? 20;
+      if (birdWl == null || Math.abs(birdWl - p.wl) > delta) {
+        return 'Color mismatch';
+      }
     }
   }
   return null;
@@ -1143,6 +1315,22 @@ function update(dt) {
       if (timeLeft <= 0) launch();
     }
   } else if (state === 'fly') {
+    const d = current && current.data;
+    if (d && d.has_qd && qdState !== 'launched_out') {
+      const { noTimer } = getTimerConfig(mode);
+      if (!noTimer && !debugOn) {
+        timeLeft -= dt;
+        const frac = Math.max(0, timeLeft) / timeTotal;
+        ui.timerBar.style.width = (100 * frac) + '%';
+        ui.timerBar.classList.toggle('low', frac < 0.3);
+        if (showCountdown(mode)) {
+          ui.timerReadout.classList.remove('invisible');
+          ui.timerReadout.textContent = Math.max(0, timeLeft).toFixed(1) + 's';
+          ui.timerReadout.classList.toggle('low', frac < 0.3);
+        }
+        if (timeLeft <= 0) return crash('Out of time');
+      }
+    }
     updateFlight(dt);
   } else if (state === 'transition') {
     updateTransition(dt);
@@ -1182,6 +1370,25 @@ function draw(time) {
 
   drawBird(birdX, birdY, bird.angle, bird.flap);
 
+  // Level 3: small color indicator circle above the bird's head
+  if (current && current.data && current.data.has_qd) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(birdX, birdY - 26, 7, 0, Math.PI * 2);
+    if (birdColor) {
+      ctx.fillStyle = birdColor;
+      ctx.fill();
+      ctx.strokeStyle = '#FFFFFF';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    } else {
+      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
   if (current && current.data && current.data.has_mag && state === 'choose') {
     ctx.save();
     ctx.fillStyle = '#FFFFFF';
@@ -1189,6 +1396,19 @@ function draw(time) {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     ctx.fillText(`T = ${Number.isInteger(currentTemp) ? currentTemp : currentTemp.toFixed(1)} °C`, 16, 16);
+    ctx.restore();
+  }
+
+  if (current && current.data && current.data.has_qd && (state === 'choose' || state === 'fly')) {
+    ctx.save();
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '600 18px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const label = qdState === 'inside'
+      ? `R = ${qdR.toFixed(2)} nm  (λ = ${Math.round(qdWl)} nm)`
+      : `Target λ = ${Math.round(current.data.tube_wl)} nm`;
+    ctx.fillText(label, 16, 16);
     ctx.restore();
   }
   if (state === 'dead' && deadInfo) drawCrash(time);
@@ -1231,6 +1451,21 @@ function drawScene(s) {
     }
   }
 
+  if (d.has_qd && d.qd) {
+    const qr = qdVisualRadius(qdR, d.qd.r_min, d.qd.r_max);
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(d.qd.x, H - d.qd.y, qr, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = qdColor;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = qdColor;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
   for (const p of d.pipes) drawPipe(p, d);
 
   for (const m of d.markers) {
@@ -1256,6 +1491,19 @@ function drawPipe(p, d) {
     pipeRect(p.x - hw, H - lo, w, lo, 'top', color);
     pipeRect(p.x - hw, 0, w, H - hi, 'bottom', color);
     drawFieldLines(p.x, hw, H - hi, H - lo, p.mag, color);
+  } else if (d && d.has_qd && p.color) {
+    pipeRect(p.x - hw, H - lo, w, lo, 'top', p.color);
+    pipeRect(p.x - hw, 0, w, H - hi, 'bottom', p.color);
+    // Level 1-style semi-transparent field inside the gap
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - hw, H - hi, w, hi - lo);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(p.x - hw, H - hi, w, hi - lo);
+    ctx.restore();
   } else {
     pipeRect(p.x - hw, H - lo, w, lo, 'top');   // bottom pipe, cap on its top
     pipeRect(p.x - hw, 0, w, H - hi, 'bottom'); // top pipe, cap on its bottom
@@ -1300,6 +1548,25 @@ function pipeRect(x, y, w, h, capSide, baseColor = null) {
   } else if (baseColor === '#e53935') {
     g.addColorStop(0, '#9e211e'); g.addColorStop(0.45, '#ff726f'); g.addColorStop(1, '#781816');
     ctx.strokeStyle = '#470c0b';
+  } else if (baseColor) {
+    const shade = (hex, f) => {
+      const n = parseInt(hex.slice(1), 16);
+      const r = Math.round(((n >> 16) & 255) * f);
+      const gr = Math.round(((n >> 8) & 255) * f);
+      const b = Math.round((n & 255) * f);
+      return `rgb(${Math.min(255, r)},${Math.min(255, gr)},${Math.min(255, b)})`;
+    };
+    const tint = (hex, amt) => {
+      const n = parseInt(hex.slice(1), 16);
+      const r = Math.round(((n >> 16) & 255) + (255 - ((n >> 16) & 255)) * amt);
+      const gr = Math.round(((n >> 8) & 255) + (255 - ((n >> 8) & 255)) * amt);
+      const b = Math.round((n & 255) + (255 - (n & 255)) * amt);
+      return `rgb(${Math.min(255, r)},${Math.min(255, gr)},${Math.min(255, b)})`;
+    };
+    g.addColorStop(0, shade(baseColor, 0.65));
+    g.addColorStop(0.45, tint(baseColor, 0.35));
+    g.addColorStop(1, shade(baseColor, 0.45));
+    ctx.strokeStyle = shade(baseColor, 0.28);
   } else {
     g.addColorStop(0, '#2c9c4a'); g.addColorStop(0.45, '#7be08f'); g.addColorStop(1, '#1f7a38');
     ctx.strokeStyle = '#0d3b1b';
@@ -1654,13 +1921,27 @@ function aimAtPointer(e) {
 }
 
 canvas.addEventListener('wheel', e => {
-  if (state !== 'choose' || !current || !current.data.has_mag) return;
-  e.preventDefault();
+  if (state !== 'choose' || !current) return;
   const d = current.data;
-  const step = d.temp_step ?? 0.5;
-  const delta = Math.sign(-e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 40));
-  currentTemp = Math.min(d.temp_max ?? 100, Math.max(d.temp_min ?? 0, Math.round((currentTemp + delta * step) * 10) / 10));
-  if (pyFns && pyFns.lifetime) currentTau = pyFns.lifetime(currentTemp);
+  if (d.has_mag) {
+    e.preventDefault();
+    const step = d.temp_step ?? 0.5;
+    const delta = Math.sign(-e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 40));
+    currentTemp = Math.min(d.temp_max ?? 100, Math.max(d.temp_min ?? 0, Math.round((currentTemp + delta * step) * 10) / 10));
+    if (pyFns && pyFns.lifetime) currentTau = pyFns.lifetime(currentTemp);
+  } else if (d.has_qd && d.qd && qdState === 'inside') {
+    e.preventDefault();
+    const step = d.qd.r_step ?? 0.05;
+    const delta = Math.sign(-e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 40));
+    qdR = Math.max(d.qd.r_min, Math.min(d.qd.r_max, Math.round((qdR + delta * step) * 100) / 100));
+    if (pyFns && pyFns.qdInfo) {
+      const info = JSON.parse(pyFns.qdInfo(qdR));
+      qdWl = info.wl;
+      qdColor = info.color;
+      birdWl = qdWl;
+      birdColor = qdColor;
+    }
+  }
 }, { passive: false });
 ui.showCode.addEventListener('click', () => {
   const open = ui.codeBox.hidden;
