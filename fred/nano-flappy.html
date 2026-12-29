@@ -199,10 +199,33 @@ canvas {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px;
   min-height: 44px; font-family: "IBM Plex Mono", monospace; color: var(--muted); font-size: 13px;
 }
+.settings-section {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 10px 12px 12px;
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.settings-section-title {
+  width: 100%;
+  text-align: left;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
 #settings-body label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); }
 #settings-body input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; height: 15px; cursor: pointer; }
 #settings-body input[type="number"] {
-  width: 68px; padding: 4px 6px; border-radius: 2px;
+  width: 88px; padding: 4px 6px; border-radius: 2px;
   border: 1px solid var(--border); background: var(--bg); color: var(--text);
   font-family: "IBM Plex Mono", monospace; font-size: 13px; text-align: center;
 }
@@ -387,6 +410,7 @@ def straight_line(x0, y0, angle_deg, x_end=W):
 # ---------------------------------------------------------------------------
 # LEVEL 1  (placeholder)
 # ---------------------------------------------------------------------------
+HINT_INSIDE_DEFAULT = 30                    # default hint length inside medium (game units)
 def level1_setup(difficulty):
     #Pipe positin parameters
     top_pipe_limit  = 195
@@ -420,7 +444,7 @@ def level1_setup(difficulty):
         "pipes": [{"x": x_start, "gap_y": y_pipes, "gap": gap}],
 
         "hint_theta1": True,     # show theta1 at the medium while aiming
-        "hint_inside": 30,       # length of path shown inside the medium (0 = none)
+        "hint_inside": HINT_INSIDE_DEFAULT,  # length of path shown inside the medium (0 = none)
 
         "n_negative": n_negative,
         "x_medium_start": x0_medium,
@@ -456,20 +480,39 @@ def level1_path(choice, scene):
 # ---------------------------------------------------------------------------
 # LEVEL 2  (magnetization + temperature)
 # ---------------------------------------------------------------------------
-MAG_COLORS = {1: "#3fd48a", -1: "#4fb3ff"}  # green = Up (+1), blue = Down (-1)
+MAG_COLORS = {1: "#2f7bff", -1: "#e53935"}  # blue = Up/North (+1), red = Down/South (-1)
 MAG_DT = 0.05                               # fixed time step (s) for flip probability check
-T_MIN = 0                                   # °C
-T_MAX = 100                                 # °C
-T_STEP = 5                                  # °C per scroll tick
-T_DEFAULT = 50                              # starting temperature (°C)
+T_MIN = 80                                  # °C
+T_MAX = 110                                 # °C
+T_STEP = 0.5                                # °C per scroll tick (smaller = smoother/more continuous)
+T_DEFAULT = 95                              # fallback starting temperature (°C)
+PIPE_SPEED_INIT = 0.2                       # default initial angular speed (rad/s)
+PIPE_SPEED_INC = 0.02                       # default speed increase per point (rad/s)
+PIPE_MOVE_DEFAULT = True                    # default moving pipe toggle
+PIPE_SPEED_MAX = 3.5                        # default max angular speed (rad/s)
 
 def life_time(T):
-    # Lifetime tau(T) in seconds. T is in °C, converted to Kelvin internally.
-    # Easy to swap out for any formula later.
-    alpha = 10090.7
-    beta = -26.94
+    """
+    Neel-Arrhenius retention lifetime tau(T) in seconds
+    recalibrated for tau(0 °C) = 10 s and tau(100 °C) = 0.2 s.
+    T is in °C, converted to Kelvin internally.
+    """
+    import math
+
+    # Local constants (scoped to this function only)
+    tau_0 = 1e-9                                   # attempt time (s)
+    k_B = 1.380649e-23                             # Boltzmann constant (J/K)
+    d_free = 20e-9                                 # free-layer diameter (m)
+    t_free = 1.2e-9                                # free-layer thickness (m)
+    V_free = math.pi * (d_free / 2) ** 2 * t_free  # ~3.77e-25 m^3
+
+    alpha = -2.435e3                               # J / (m^3 * K)
+    beta = 1.160e6                         # J / m^3
+
     T_K = T + 273.15
-    return max(0.05, alpha / T_K + beta)
+    K_eff = alpha * T_K + beta
+    delta = (K_eff * V_free) / (k_B * T_K)
+    return tau_0 * math.exp(delta)
 
 
 def level2_setup(difficulty):
@@ -479,7 +522,12 @@ def level2_setup(difficulty):
     x_start = 500
     min_gap = 56 * math.tan(math.radians(41)) + 2 * 13 / math.cos(math.radians(41))
     gap = max(min_gap + 5, 130 - 6 * difficulty)
-    y_pipes = random.randint(int(top_pipe_limit - gap / 2), int(bottom_pipe_limit + gap / 2))
+    gap_y_min = int(top_pipe_limit - gap / 2)
+    gap_y_max = int(bottom_pipe_limit + gap / 2)
+    y_pipes = random.randint(gap_y_min, gap_y_max)
+    mid_y = (gap_y_min + gap_y_max) / 2
+    amp_y = (gap_y_max - gap_y_min) / 2
+    phase0 = math.asin(max(-1.0, min(1.0, (y_pipes - mid_y) / amp_y))) if amp_y > 0 else 0.0
 
     y0_bird = 300
     pipe_mag = random.choice([1, -1])
@@ -506,8 +554,13 @@ def level2_setup(difficulty):
         "temp_min": T_MIN,
         "temp_max": T_MAX,
         "temp_step": T_STEP,
-        "temp_default": T_DEFAULT,
+        "temp_default": round(random.uniform(T_MIN, T_MAX) * 2) / 2,
         "pass_offset": 100,       # game units past the pipe's right edge to trigger a pass
+        "pipe_move": PIPE_MOVE_DEFAULT,  # smooth sine oscillation during aiming AND flight
+        "pipe_omega": min(PIPE_SPEED_MAX, PIPE_SPEED_INIT + PIPE_SPEED_INC * difficulty),  # angular speed (rad/s)
+        "pipe_phase": phase0,     # starting phase matching initial random y_pipes
+        "gap_y_min": gap_y_min,
+        "gap_y_max": gap_y_max,
     }
 
 
@@ -581,12 +634,23 @@ const PIPE_W = 56;         // default pipe width
 const BIRD_R = 13;         // bird radius used for collisions
 const STEP = 2;            // path resampling step (game units)
 
-// per-mode default timer settings (edit these to change defaults on any computer)
+// ---------- Level 2 magnetization appearance (visual only) ----------
+const MAG_ARROW = {
+  shaftLength: 26,     // length from bird center to the base of the triangle
+  shaftWidth: 8,       // thickness of the arrow shaft
+  triSide: 18,         // side length of the equilateral triangle head
+  alpha: 0.78,         // transparency (0 to 1)
+};
+const MAG_FIELD_LINES = 5;   // number of vertical field lines across the gap
+
+// shared default timer settings (edit these once to change defaults for all modes)
+const SHARED_SHOW_COUNTDOWN = true;
+const SHARED_TIMER = { start: 8, decay: 0.4, noTimer: false };
 const DEFAULT_TIMER = {
-  0:      { start: 8, decay: 0.4, noTimer: false }, // Level 1
-  1:      { start: 8, decay: 0.4, noTimer: false }, // Level 2
-  2:      { start: 8, decay: 0.4, noTimer: false }, // Level 3
-  random: { start: 8, decay: 0.4, noTimer: false }, // Random / Endless
+  0:      { ...SHARED_TIMER }, // Level 1
+  1:      { ...SHARED_TIMER }, // Level 2
+  2:      { ...SHARED_TIMER }, // Level 3
+  random: { ...SHARED_TIMER }, // Random / Endless
 };
 
 // difficulty curves (score = number of obstacles passed)
@@ -628,12 +692,28 @@ let best = 0;
 let mode = 'random';     // a level number (0, 1, 2) or 'random'
 let debugOn = false;     // only ever true in level 1
 let debugTicked = false; // the tick box in the level 1 settings modal
-let hintInsideSettings = { 0: 30, random: 30 };
+// defaults loaded directly from Python (single source of truth)
+let SHARED_HINT_INSIDE = 30;
+let SHARED_PIPE_MOVE = true;
+let SHARED_PIPE_SPEED = { init: 0.2, inc: 0.02, max: 3.5 };
+let SHARED_TEMP_RANGE = { min: 80, max: 110 };
+let hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
+let pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
+let pipeSpeedSettings = {};
+let tempRangeSettings = {};
+const getPipeSpeedConfig = m => ({
+  ...SHARED_PIPE_SPEED,
+  ...(pipeSpeedSettings[m] || {}),
+});
+const getTempRangeConfig = m => ({
+  ...SHARED_TEMP_RANGE,
+  ...(tempRangeSettings[m] || {}),
+});
 let showCountdownSettings = {};
-const showCountdown = m => showCountdownSettings[m] ?? true;
+const showCountdown = m => showCountdownSettings[m] ?? SHARED_SHOW_COUNTDOWN;
 let timerSettings = {};
 const getTimerConfig = m => ({
-  ...(DEFAULT_TIMER[m] || { start: 8, decay: 0.4, noTimer: false }),
+  ...(DEFAULT_TIMER[m] || SHARED_TIMER),
   ...(timerSettings[m] || {}),
 });
 let current = null;      // {index, off, level, data}
@@ -652,6 +732,8 @@ let magAccum = 0;        // fixed dt accumulator for flip checks
 let currentTemp = 50;    // °C
 let currentTau = 1;      // seconds (from Python life_time)
 let targetAngle = 0;     // target aim angle (deg) for temp-smoothed aiming
+let currentAngle = 0;    // continuous float aim angle (avoids <input step="1"> rounding lock)
+let pipeTime = 0;        // elapsed time for smooth sine pipe oscillation
 
 // =========================================================================
 //  Python bridge
@@ -673,6 +755,16 @@ def _js_path(i, choice, scene_json):
     return _json.dumps([[float(p[0]), float(p[1])] for p in pts])
 def _js_lifetime(T):
     return float(life_time(float(T)))
+def _js_defaults():
+    return _json.dumps({
+        "hint_inside": float(globals().get("HINT_INSIDE_DEFAULT", 30)),
+        "pipe_move": bool(globals().get("PIPE_MOVE_DEFAULT", True)),
+        "pipe_speed_init": float(globals().get("PIPE_SPEED_INIT", 0.2)),
+        "pipe_speed_inc": float(globals().get("PIPE_SPEED_INC", 0.02)),
+        "pipe_speed_max": float(globals().get("PIPE_SPEED_MAX", 3.5)),
+        "temp_min": float(globals().get("T_MIN", 80)),
+        "temp_max": float(globals().get("T_MAX", 110)),
+    })
 `;
 
 const PY_SOURCE = document.getElementById('py-src').textContent.replace(/^\n/, '');
@@ -688,8 +780,18 @@ async function loadCode(code) {
   pyodide.runPython(BRIDGE, { globals: ns });
   const count = ns.get('_js_count')();
   if (!count) throw new Error('LEVELS is empty.');
-  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path'), lifetime: ns.get('_js_lifetime') };
+  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path'), lifetime: ns.get('_js_lifetime'), defaults: ns.get('_js_defaults') };
   nLevels = count;
+  // sync JS defaults from Python (single source of truth)
+  const pyDef = JSON.parse(pyFns.defaults());
+  SHARED_HINT_INSIDE = pyDef.hint_inside;
+  SHARED_PIPE_MOVE = pyDef.pipe_move;
+  SHARED_PIPE_SPEED = { init: pyDef.pipe_speed_init, inc: pyDef.pipe_speed_inc, max: pyDef.pipe_speed_max };
+  SHARED_TEMP_RANGE = { min: pyDef.temp_min, max: pyDef.temp_max };
+  hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
+  pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
+  pipeSpeedSettings = {};
+  tempRangeSettings = {};
 }
 
 async function initPython() {
@@ -741,10 +843,16 @@ function makeScene(index) {
   const raw = safe(`level ${level + 1} setup`, () => JSON.parse(pyFns.setup(level, score)));
   if (!raw) return null;
   const data = normalizeScene(raw);
-  if (mode === 0) {
-    data.hint_inside = hintInsideSettings[0];
-  } else if (mode === 'random') {
-    data.hint_inside = hintInsideSettings.random;
+  if (level === 0) {
+    data.hint_inside = mode === 0 ? hintInsideSettings[0] : hintInsideSettings.random;
+  } else if (level === 1) {
+    const key = mode === 1 ? 1 : 'random';
+    const spd = getPipeSpeedConfig(key);
+    const tr = getTempRangeConfig(key);
+    data.pipe_move = pipeMoveSettings[key];
+    data.pipe_omega = Math.min(spd.max, spd.init + spd.inc * score);
+    data.temp_min = tr.min;
+    data.temp_max = tr.max;
   }
   return { index, off: index * (W + CORRIDOR), level, data };
 }
@@ -792,10 +900,15 @@ function enterChoose() {
     birdMag = Math.random() < 0.5 ? 1 : -1;
     tSinceFlip = 0;
     magAccum = 0;
-    currentTemp = d.temp_default ?? 50;
+    const tMin = d.temp_min ?? 80, tMax = d.temp_max ?? 110;
+    const tStep = d.temp_step ?? 0.5;
+    currentTemp = Math.round((tMin + Math.random() * Math.max(0, tMax - tMin)) / tStep) * tStep;
+    currentTemp = Math.min(tMax, Math.max(tMin, currentTemp));
     currentTau = pyFns && pyFns.lifetime ? pyFns.lifetime(currentTemp) : 1;
     targetAngle = parseFloat(ui.slider.value);
+    currentAngle = targetAngle;
   }
+  pipeTime = 0;
   const { noTimer } = getTimerConfig(mode);
   timeTotal = chooseTime(score, mode);
   timeLeft = timeTotal;
@@ -818,7 +931,7 @@ function enterChoose() {
 
 function launch() {
   if (state !== 'choose') return;
-  const value = parseFloat(ui.slider.value);
+  const value = (current && current.data && current.data.has_mag) ? currentAngle : parseFloat(ui.slider.value);
   const pts = computePath(current, value);
   if (!pts) return;
   flight = { pts: buildFlight(pts, current.data), pos: 0, speed: flySpeed(score) };
@@ -965,9 +1078,29 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+function updateMovingPipes(dt) {
+  const d = current && current.data;
+  if (!d || !d.pipe_move || !d.pipes || d.pipes.length === 0) return;
+  pipeTime += dt;
+  const minY = d.gap_y_min ?? 130;
+  const maxY = d.gap_y_max ?? 470;
+  const midY = (minY + maxY) / 2;
+  const ampY = (maxY - minY) / 2;
+  const omega = d.pipe_omega ?? 1.1;
+  const phase0 = d.pipe_phase ?? 0;
+  const newY = midY + ampY * Math.sin(phase0 + omega * pipeTime);
+  const p = d.pipes[0];
+  p.gap_y = newY;
+  if (d.regions && d.regions.length > 0) {
+    d.regions[0].y0 = Math.max(0, newY - p.gap / 2);
+    d.regions[0].y1 = Math.min(H, newY + p.gap / 2);
+  }
+}
+
 function update(dt) {
   bird.flap += dt * (state === 'fly' || state === 'transition' ? 16 : 8);
   if (shake > 0) shake = Math.max(0, shake - dt * 2.5);
+  if (state === 'choose' || state === 'fly') updateMovingPipes(dt);
   if (state === 'choose') {
     const d = current && current.data;
     if (d && d.has_mag) {
@@ -977,7 +1110,7 @@ function update(dt) {
       while (magAccum >= magDt) {
         magAccum -= magDt;
         tSinceFlip += magDt;
-        const pFlip = 1 - Math.exp(-tSinceFlip / Math.max(0.01, currentTau));
+        const pFlip = 1 - Math.exp(-magDt / Math.max(0.01, currentTau));
         if (Math.random() < pFlip) {
           birdMag = -birdMag;
           tSinceFlip = 0;
@@ -985,12 +1118,11 @@ function update(dt) {
       }
       // Anti-cheat angle smoothing: lower T -> slower aiming response
       const tNorm = Math.max(0, Math.min(1, (currentTemp - (d.temp_min ?? 0)) / Math.max(1, (d.temp_max ?? 100) - (d.temp_min ?? 0))));
-      const aimSpeed = 12 + tNorm * 140; // deg per second
-      const curA = parseFloat(ui.slider.value);
-      const diff = targetAngle - curA;
+      const aimSpeed = 8 + Math.pow(tNorm, 1.5) * 152; // deg/s (never reaches 0 at T = 0)
+      const diff = targetAngle - currentAngle;
       if (Math.abs(diff) > 0.05) {
-        const nextA = Math.abs(diff) <= aimSpeed * dt ? targetAngle : curA + Math.sign(diff) * aimSpeed * dt;
-        ui.slider.value = nextA;
+        currentAngle = Math.abs(diff) <= aimSpeed * dt ? targetAngle : currentAngle + Math.sign(diff) * aimSpeed * dt;
+        ui.slider.value = currentAngle;
         updateValue();
       }
     }
@@ -1018,8 +1150,11 @@ function update(dt) {
 }
 
 function previewAngle() {
-  const c = current.data.choice;
-  return c.preview === 'angle' ? parseFloat(ui.slider.value) * Math.PI / 180 : 0;
+  const d = current && current.data;
+  const c = d.choice;
+  if (c.preview !== 'angle') return 0;
+  const deg = d.has_mag ? currentAngle : parseFloat(ui.slider.value);
+  return deg * Math.PI / 180;
 }
 
 // =========================================================================
@@ -1036,23 +1171,24 @@ function draw(time) {
     drawPreview();
   }
   const bob = (state === 'choose' || state === 'menu') ? Math.sin(time * 4) * 3 : 0;
-  drawBird(bird.x - camX, H - bird.y + bob, bird.angle, bird.flap);
+  const birdX = bird.x - camX, birdY = H - bird.y + bob;
+
+  // Draw magnetization arrow in the background layer (behind the bird)
   if (current && current.data && current.data.has_mag) {
-    const mCol = (current.data.mag_colors && current.data.mag_colors[String(birdMag)]) || (birdMag === 1 ? '#3fd48a' : '#4fb3ff');
-    const bx = bird.x - camX, by = H - bird.y + bob - 30;
+    const mCol = (current.data.mag_colors && current.data.mag_colors[String(birdMag)]) ||
+                 (birdMag === 1 ? '#2f7bff' : '#e53935');
+    drawMagArrow(birdX, birdY, birdMag, mCol);
+  }
+
+  drawBird(birdX, birdY, bird.angle, bird.flap);
+
+  if (current && current.data && current.data.has_mag && state === 'choose') {
     ctx.save();
-    ctx.fillStyle = mCol;
-    ctx.font = '700 24px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(birdMag === 1 ? '↑' : '↓', bx, by);
-    if (state === 'choose') {
-      ctx.fillStyle = '#FFFFFF';
-      ctx.font = '600 18px "IBM Plex Mono", monospace';
-      ctx.textAlign = 'left';
-      ctx.textBaseline = 'top';
-      ctx.fillText(`T = ${Math.round(currentTemp)} °C`, 16, 16);
-    }
+    ctx.fillStyle = '#FFFFFF';
+    ctx.font = '600 18px "IBM Plex Mono", monospace';
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillText(`T = ${Number.isInteger(currentTemp) ? currentTemp : currentTemp.toFixed(1)} °C`, 16, 16);
     ctx.restore();
   }
   if (state === 'dead' && deadInfo) drawCrash(time);
@@ -1081,19 +1217,21 @@ function drawScene(s) {
   ctx.save();
   ctx.translate(ox, 0);
 
-  for (const r of d.regions) {
-    const y0 = r.y0 ?? 0, y1 = r.y1 ?? H, col = r.color || '#8b7fd1';
-    ctx.globalAlpha = 0.2; ctx.fillStyle = col;
-    ctx.fillRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
-    ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2;
-    ctx.strokeRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
-    if (r.label) {
-      ctx.fillStyle = col; ctx.font = '600 20px system-ui, sans-serif'; ctx.textAlign = 'right';
-      ctx.fillText(r.label, r.x1 - 10, H - y1 + 28);
+  if (!d.has_mag) {
+    for (const r of d.regions) {
+      const y0 = r.y0 ?? 0, y1 = r.y1 ?? H, col = r.color || '#8b7fd1';
+      ctx.globalAlpha = 0.2; ctx.fillStyle = col;
+      ctx.fillRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
+      ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      ctx.strokeRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
+      if (r.label) {
+        ctx.fillStyle = col; ctx.font = '600 20px system-ui, sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText(r.label, r.x1 - 10, H - y1 + 28);
+      }
     }
   }
 
-  for (const p of d.pipes) drawPipe(p);
+  for (const p of d.pipes) drawPipe(p, d);
 
   for (const m of d.markers) {
     ctx.fillStyle = '#ffffff';
@@ -1106,18 +1244,67 @@ function drawScene(s) {
   ctx.restore();
 }
 
-function drawPipe(p) {
+function drawPipe(p, d) {
   const w = p.width || PIPE_W, hw = w / 2;
   const lo = p.gap_y - p.gap / 2, hi = p.gap_y + p.gap / 2;
-  pipeRect(p.x - hw, H - lo, w, lo, 'top');   // bottom pipe, cap on its top
-  pipeRect(p.x - hw, 0, w, H - hi, 'bottom'); // top pipe, cap on its bottom
+
+  if (d && d.has_mag && p.mag != null) {
+    // Up (+1): both pipes and field lines = blue
+    // Down (-1): both pipes and field lines = red
+    const color = p.mag === 1 ? '#2f7bff' : '#e53935';
+
+    pipeRect(p.x - hw, H - lo, w, lo, 'top', color);
+    pipeRect(p.x - hw, 0, w, H - hi, 'bottom', color);
+    drawFieldLines(p.x, hw, H - hi, H - lo, p.mag, color);
+  } else {
+    pipeRect(p.x - hw, H - lo, w, lo, 'top');   // bottom pipe, cap on its top
+    pipeRect(p.x - hw, 0, w, H - hi, 'bottom'); // top pipe, cap on its bottom
+  }
 }
 
-function pipeRect(x, y, w, h, capSide) {
+function drawFieldLines(cx, hw, yTop, yBottom, mag, color) {
+  const n = MAG_FIELD_LINES;
+  const xStart = cx - hw + 6;
+  const xEnd = cx + hw - 6;
+  const dir = mag === 1 ? -1 : 1;   // -1 = up, +1 = down (canvas coords)
+  const yMid = (yTop + yBottom) / 2;
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.85;
+
+  for (let i = 0; i < n; i++) {
+    const x = n === 1 ? cx : xStart + (xEnd - xStart) * (i / (n - 1));
+    ctx.beginPath();
+    ctx.moveTo(x, yTop);
+    ctx.lineTo(x, yBottom);
+    ctx.stroke();
+
+    const a = 5;
+    ctx.beginPath();
+    ctx.moveTo(x - a, yMid - dir * a);
+    ctx.lineTo(x, yMid + dir * a);
+    ctx.lineTo(x + a, yMid - dir * a);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function pipeRect(x, y, w, h, capSide, baseColor = null) {
   if (h <= 0) return;
   const g = ctx.createLinearGradient(x, 0, x + w, 0);
-  g.addColorStop(0, '#2c9c4a'); g.addColorStop(0.45, '#7be08f'); g.addColorStop(1, '#1f7a38');
-  ctx.fillStyle = g; ctx.strokeStyle = '#0d3b1b'; ctx.lineWidth = 2;
+  if (baseColor === '#2f7bff') {
+    g.addColorStop(0, '#1e4fa3'); g.addColorStop(0.45, '#5da0ff'); g.addColorStop(1, '#163b7a');
+    ctx.strokeStyle = '#0c2147';
+  } else if (baseColor === '#e53935') {
+    g.addColorStop(0, '#9e211e'); g.addColorStop(0.45, '#ff726f'); g.addColorStop(1, '#781816');
+    ctx.strokeStyle = '#470c0b';
+  } else {
+    g.addColorStop(0, '#2c9c4a'); g.addColorStop(0.45, '#7be08f'); g.addColorStop(1, '#1f7a38');
+    ctx.strokeStyle = '#0d3b1b';
+  }
+  ctx.fillStyle = g; ctx.lineWidth = 2;
   ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h);
   const capH = Math.min(22, h), cx = x - 5, cw = w + 10;
   const cy = capSide === 'top' ? y : y + h - capH;
@@ -1127,7 +1314,7 @@ function pipeRect(x, y, w, h, capSide) {
 function drawPreview() {
   const c = current.data.choice;
   const x = bird.x - camX, y = H - bird.y;
-  const v = parseFloat(ui.slider.value);
+  const v = current.data.has_mag ? currentAngle : parseFloat(ui.slider.value);
   if (c.preview === 'angle') {
     const a = v * Math.PI / 180, L = 110;
     const ex = x + Math.cos(a) * L, ey = y - Math.sin(a) * L;
@@ -1289,6 +1476,32 @@ function drawBird(x, y, angle, flap) {
   ctx.restore();
 }
 
+function drawMagArrow(cx, cy, mag, color) {
+  const { shaftLength, shaftWidth, triSide, alpha } = MAG_ARROW;
+  const triH = triSide * Math.sqrt(3) / 2;   // equilateral triangle height
+  const dir = mag === 1 ? -1 : 1;            // canvas y points down: -1 = up, +1 = down
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+
+  // Shaft centered on the bird, extending in `dir`
+  const halfW = shaftWidth / 2;
+  const yEnd = dir * shaftLength;
+  ctx.fillRect(-halfW, Math.min(0, yEnd), shaftWidth, shaftLength);
+
+  // Equilateral triangle touching the end of the shaft
+  ctx.beginPath();
+  ctx.moveTo(-triSide / 2, yEnd);
+  ctx.lineTo(triSide / 2, yEnd);
+  ctx.lineTo(0, yEnd + dir * triH);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
 function drawCrash(time) {
   const x = deadInfo.x - camX, y = H - deadInfo.y;
   const r = 20 + ((time * 40) % 30);
@@ -1444,9 +1657,9 @@ canvas.addEventListener('wheel', e => {
   if (state !== 'choose' || !current || !current.data.has_mag) return;
   e.preventDefault();
   const d = current.data;
-  const step = d.temp_step ?? 5;
-  const dir = e.deltaY < 0 ? 1 : -1;
-  currentTemp = Math.min(d.temp_max ?? 100, Math.max(d.temp_min ?? 0, currentTemp + dir * step));
+  const step = d.temp_step ?? 0.5;
+  const delta = Math.sign(-e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 40));
+  currentTemp = Math.min(d.temp_max ?? 100, Math.max(d.temp_min ?? 0, Math.round((currentTemp + delta * step) * 10) / 10));
   if (pyFns && pyFns.lifetime) currentTau = pyFns.lifetime(currentTemp);
 }, { passive: false });
 ui.showCode.addEventListener('click', () => {
@@ -1474,6 +1687,16 @@ function openSettings(m) {
   ui.settingsTitle.textContent = m === 'random' ? 'Random / Endless Settings' : `Level ${m + 1} Settings`;
   ui.settingsBody.textContent = '';
 
+  const makeSection = (title) => {
+    const sec = document.createElement('div');
+    sec.className = 'settings-section';
+    const h = document.createElement('div');
+    h.className = 'settings-section-title';
+    h.textContent = title;
+    sec.append(h);
+    return sec;
+  };
+
   if (m === 0) {
     const debugLabel = document.createElement('label');
     const box = document.createElement('input');
@@ -1495,7 +1718,111 @@ function openSettings(m) {
     });
     hintLabel.append('hint_inside:', hintInput);
     ui.settingsBody.append(hintLabel);
+  }
+
+  const buildLevel2PipeControls = (container, key) => {
+    const spd = getPipeSpeedConfig(key);
+
+    const pipeMoveLabel = document.createElement('label');
+    const pipeMoveBox = document.createElement('input');
+    pipeMoveBox.type = 'checkbox';
+    pipeMoveBox.checked = pipeMoveSettings[key];
+    pipeMoveLabel.append(pipeMoveBox, 'Moving pipe');
+
+    const initLabel = document.createElement('label');
+    const initInput = document.createElement('input');
+    initInput.type = 'number';
+    initInput.min = '0';
+    initInput.step = '0.01';
+    initInput.value = spd.init;
+    initInput.addEventListener('input', () => {
+      const val = parseFloat(initInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        pipeSpeedSettings[key] = { ...getPipeSpeedConfig(key), init: val };
+      }
+    });
+    initLabel.append('Initial speed (rad/s):', initInput);
+
+    const incLabel = document.createElement('label');
+    const incInput = document.createElement('input');
+    incInput.type = 'number';
+    incInput.min = '0';
+    incInput.step = '0.001';
+    incInput.value = spd.inc;
+    incInput.addEventListener('input', () => {
+      const val = parseFloat(incInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        pipeSpeedSettings[key] = { ...getPipeSpeedConfig(key), inc: val };
+      }
+    });
+    incLabel.append('Increase per point:', incInput);
+
+    const maxLabel = document.createElement('label');
+    const maxInput = document.createElement('input');
+    maxInput.type = 'number';
+    maxInput.min = '0';
+    maxInput.step = '0.01';
+    maxInput.value = spd.max;
+    maxInput.addEventListener('input', () => {
+      const val = parseFloat(maxInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        pipeSpeedSettings[key] = { ...getPipeSpeedConfig(key), max: val };
+      }
+    });
+    maxLabel.append('Max speed (rad/s):', maxInput);
+
+    const syncDisabled = () => {
+      const off = !pipeMoveBox.checked;
+      initInput.disabled = off;
+      incInput.disabled = off;
+      maxInput.disabled = off;
+      initLabel.style.opacity = off ? '0.45' : '1';
+      incLabel.style.opacity = off ? '0.45' : '1';
+      maxLabel.style.opacity = off ? '0.45' : '1';
+    };
+    pipeMoveBox.addEventListener('change', () => {
+      pipeMoveSettings[key] = pipeMoveBox.checked;
+      syncDisabled();
+      pipeMoveBox.blur();
+    });
+    syncDisabled();
+
+    const tr = getTempRangeConfig(key);
+    const tMinLabel = document.createElement('label');
+    const tMinInput = document.createElement('input');
+    tMinInput.type = 'number';
+    tMinInput.step = '1';
+    tMinInput.value = tr.min;
+    tMinInput.addEventListener('input', () => {
+      const val = parseFloat(tMinInput.value);
+      if (Number.isFinite(val)) {
+        const cur = getTempRangeConfig(key);
+        tempRangeSettings[key] = { ...cur, min: Math.min(val, cur.max) };
+      }
+    });
+    tMinLabel.append('T min (°C):', tMinInput);
+
+    const tMaxLabel = document.createElement('label');
+    const tMaxInput = document.createElement('input');
+    tMaxInput.type = 'number';
+    tMaxInput.step = '1';
+    tMaxInput.value = tr.max;
+    tMaxInput.addEventListener('input', () => {
+      const val = parseFloat(tMaxInput.value);
+      if (Number.isFinite(val)) {
+        const cur = getTempRangeConfig(key);
+        tempRangeSettings[key] = { ...cur, max: Math.max(val, cur.min) };
+      }
+    });
+    tMaxLabel.append('T max (°C):', tMaxInput);
+
+    container.append(pipeMoveLabel, initLabel, incLabel, maxLabel, tMinLabel, tMaxLabel);
+  };
+
+  if (m === 1) {
+    buildLevel2PipeControls(ui.settingsBody, 1);
   } else if (m === 'random') {
+    const sec1 = makeSection('Level 1');
     const hintLabel = document.createElement('label');
     const hintInput = document.createElement('input');
     hintInput.type = 'number';
@@ -1507,7 +1834,18 @@ function openSettings(m) {
       hintInsideSettings.random = Number.isFinite(val) ? Math.max(0, val) : 0;
     });
     hintLabel.append('hint_inside:', hintInput);
-    ui.settingsBody.append(hintLabel);
+    sec1.append(hintLabel);
+
+    const sec2 = makeSection('Level 2');
+    buildLevel2PipeControls(sec2, 'random');
+
+    const sec3 = makeSection('Level 3');
+    const note3 = document.createElement('span');
+    note3.textContent = 'No level-specific settings yet.';
+    note3.style.opacity = '0.7';
+    sec3.append(note3);
+
+    ui.settingsBody.append(sec1, sec2, sec3);
   }
 
   const tCfg = getTimerConfig(m);
