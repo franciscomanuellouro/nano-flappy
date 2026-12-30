@@ -180,12 +180,14 @@ canvas {
 #settings-box {
   position: relative;
   width: min(92%, 440px);
+  max-height: 100%;
   background: var(--panel);
   border: 1.5px solid var(--border);
   border-radius: 2px;
   padding: 20px 24px 24px;
   box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.5);
   display: flex; flex-direction: column; gap: 16px;
+  overflow: hidden;
 }
 #settings-title { margin: 0; font-size: 18px; font-weight: 700; padding-right: 28px; }
 #settings-close {
@@ -197,8 +199,15 @@ canvas {
 
 #settings-body {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px;
-  min-height: 44px; font-family: "IBM Plex Mono", monospace; color: var(--muted); font-size: 13px;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 6px;
+  font-family: "IBM Plex Mono", monospace; color: var(--muted); font-size: 13px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
+#settings-body::-webkit-scrollbar { width: 6px; }
+#settings-body::-webkit-scrollbar-track { background: transparent; }
+#settings-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+#settings-body::-webkit-scrollbar-thumb:hover { background: var(--accent); }
 .settings-section {
   width: 100%;
   border: 1px solid var(--border);
