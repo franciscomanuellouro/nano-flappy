@@ -484,6 +484,7 @@ MAG_COLORS = {1: "#2f7bff", -1: "#e53935"}  # blue = Up/North (+1), red = Down/S
 MAG_DT = 0.05                               # fixed time step (s) for flip probability check
 T_MIN = 80                                  # °C
 T_MAX = 110                                 # °C
+T_INIT_MIN_RATIO = 0.8                      # 0..1: initial random T is chosen from [T_MIN + ratio*(T_MAX-T_MIN), T_MAX]
 T_STEP = 0.5                                # °C per scroll tick (smaller = smoother/more continuous)
 T_DEFAULT = 95                              # fallback starting temperature (°C)
 PIPE_SPEED_INIT = 0.2                       # default initial angular speed (rad/s)
@@ -538,7 +539,7 @@ def level2_setup(difficulty):
 
     return {
         "title": f"Level 2: match the pipe magnetization ({mag_label})",
-        "banner": "Aim: mouse | Temp: scroll wheel | Click to launch",
+        "banner": "Aim: mouse | Temp: scroll or ↑/↓ | Click to launch",
         "info": "Match your bird's magnetization (↑/↓) to the pipe gap! Lower T slows flipping and aiming.",
         "choice": {"label": "Entry angle", "unit": "°", "min": -41, "max": 41,
                    "step": 1, "default": 0, "preview": "angle"},
@@ -553,6 +554,7 @@ def level2_setup(difficulty):
         "mag_colors": {"1": MAG_COLORS[1], "-1": MAG_COLORS[-1]},
         "temp_min": T_MIN,
         "temp_max": T_MAX,
+        "temp_init_min_ratio": T_INIT_MIN_RATIO,
         "temp_step": T_STEP,
         "temp_default": round(random.uniform(T_MIN, T_MAX) * 2) / 2,
         "pass_offset": 100,       # game units past the pipe's right edge to trigger a pass
@@ -673,7 +675,7 @@ def level3_setup(difficulty):
 
     return {
         "title": "Level 3: match the tube color with the quantum dot",
-        "banner": "Aim: mouse | Inside QD: scroll to tune R | Click to launch",
+        "banner": "Aim: mouse | Inside QD: scroll or ↑/↓ to tune R | Click to launch",
         "info": "Fly into the quantum dot, scroll to tune its radius R (and color), then launch through the tube!",
         "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
                    "step": 1, "default": 0, "preview": "angle"},
@@ -749,6 +751,16 @@ const MAG_ARROW = {
   alpha: 0.78,         // transparency (0 to 1)
 };
 const MAG_FIELD_LINES = 5;   // number of vertical field lines across the gap
+
+// ---------- Level 2 temperature bar appearance (visual only) ----------
+const TEMP_BAR = {
+  x: 16,          // left edge in game units
+  y: 16,          // top edge in game units
+  width: 400,     // how far the bar extends left-to-right
+  height: 20,     // thickness of the bar itself
+  ticks: 5,       // number of small tick marks along the track
+  showUnit: true, // shows "88.5°C" inside the floating pointer badge
+};
 
 // ---------- Level 3 quantum dot settings (visual & pull-in behavior) ----------
 const QD_PULL_MODE = 'instant';  // 'instant' snaps right to center; easy to change later
@@ -855,6 +867,10 @@ let birdColor = null;    // hex color matching birdWl (null = hollow circle)
 let qdR = 2.5;           // current QD radius in nm
 let qdWl = 550;          // current QD wavelength in nm
 let qdColor = '#00ff00'; // current QD hex color
+// Arrow-key hold state for smooth, fast keyboard adjustment (Levels 2 & 3)
+const keysHeld = { up: false, down: false };
+const KEY_TEMP_SPEED = 24;   // °C per second when holding ↑/↓ in Level 2
+const KEY_QD_SPEED = 1.6;    // nm per second when holding ↑/↓ in Level 3
 
 // =========================================================================
 //  Python bridge
@@ -1026,8 +1042,10 @@ function enterChoose() {
     magAccum = 0;
     const tMin = d.temp_min ?? 80, tMax = d.temp_max ?? 110;
     const tStep = d.temp_step ?? 0.5;
-    currentTemp = Math.round((tMin + Math.random() * Math.max(0, tMax - tMin)) / tStep) * tStep;
-    currentTemp = Math.min(tMax, Math.max(tMin, currentTemp));
+    const ratio = Math.max(0, Math.min(1, d.temp_init_min_ratio ?? 0));
+    const initMin = tMin + ratio * Math.max(0, tMax - tMin);
+    currentTemp = Math.round((initMin + Math.random() * Math.max(0, tMax - initMin)) / tStep) * tStep;
+    currentTemp = Math.min(tMax, Math.max(initMin, currentTemp));
     currentTau = pyFns && pyFns.lifetime ? pyFns.lifetime(currentTemp) : 1;
     targetAngle = parseFloat(ui.slider.value);
     currentAngle = targetAngle;
@@ -1275,6 +1293,22 @@ function update(dt) {
   if (state === 'choose' || state === 'fly') updateMovingPipes(dt);
   if (state === 'choose') {
     const d = current && current.data;
+    const keyDir = (keysHeld.up ? 1 : 0) - (keysHeld.down ? 1 : 0);
+    if (d && keyDir !== 0) {
+      if (d.has_mag) {
+        currentTemp = Math.min(d.temp_max ?? 100, Math.max(d.temp_min ?? 0, currentTemp + keyDir * KEY_TEMP_SPEED * dt));
+        if (pyFns && pyFns.lifetime) currentTau = pyFns.lifetime(currentTemp);
+      } else if (d.has_qd && d.qd && qdState === 'inside') {
+        qdR = Math.max(d.qd.r_min, Math.min(d.qd.r_max, qdR + keyDir * KEY_QD_SPEED * dt));
+        if (pyFns && pyFns.qdInfo) {
+          const info = JSON.parse(pyFns.qdInfo(qdR));
+          qdWl = info.wl;
+          qdColor = info.color;
+          birdWl = qdWl;
+          birdColor = qdColor;
+        }
+      }
+    }
     if (d && d.has_mag) {
       // Independent fixed-dt flip accumulator (does NOT affect player countdown timer)
       const magDt = d.mag_dt || 0.05;
@@ -1390,13 +1424,7 @@ function draw(time) {
   }
 
   if (current && current.data && current.data.has_mag && state === 'choose') {
-    ctx.save();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '600 18px "IBM Plex Mono", monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    ctx.fillText(`T = ${Number.isInteger(currentTemp) ? currentTemp : currentTemp.toFixed(1)} °C`, 16, 16);
-    ctx.restore();
+    drawTempBar(currentTemp, current.data.temp_min ?? 80, current.data.temp_max ?? 110);
   }
 
   if (current && current.data && current.data.has_qd && (state === 'choose' || state === 'fly')) {
@@ -1769,6 +1797,117 @@ function drawMagArrow(cx, cy, mag, color) {
   ctx.restore();
 }
 
+function drawTempBar(temp, tMin, tMax) {
+  const { x, y, width, height, ticks, showUnit } = TEMP_BAR;
+  const r = height / 2;
+  const innerX = x + r;
+  const innerW = Math.max(1, width - r * 2);
+  const span = Math.max(1e-6, tMax - tMin);
+  const tNorm = Math.max(0, Math.min(1, (temp - tMin) / span));
+  const thumbX = innerX + tNorm * innerW;
+
+  // Rounded pill path helper
+  const roundRect = (rx, ry, rw, rh, rad) => {
+    const cr = Math.min(rad, rw / 2, rh / 2);
+    ctx.beginPath();
+    ctx.moveTo(rx + cr, ry);
+    ctx.lineTo(rx + rw - cr, ry);
+    ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + cr);
+    ctx.lineTo(rx + rw, ry + rh - cr);
+    ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - cr, ry + rh);
+    ctx.lineTo(rx + cr, ry + rh);
+    ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - cr);
+    ctx.lineTo(rx, ry + cr);
+    ctx.quadraticCurveTo(rx, ry, rx + cr, ry);
+    ctx.closePath();
+  };
+
+  ctx.save();
+
+  // Horizontal yellow -> orange -> red gradient track
+  const grad = ctx.createLinearGradient(x, 0, x + width, 0);
+  grad.addColorStop(0, '#ffd54f');
+  grad.addColorStop(0.5, '#ff8a2a');
+  grad.addColorStop(1, '#e53935');
+  roundRect(x, y, width, height, r);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = '#2a303a';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Scale factor based on the original default height of 14
+  const scale = height / 14;
+
+  // Subtle vertical tick marks along the bottom edge (scaled)
+  if (ticks >= 2) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+    ctx.lineWidth = Math.max(1, scale);
+    for (let i = 0; i < ticks; i++) {
+      const tx = innerX + (innerW * i) / (ticks - 1);
+      ctx.beginPath();
+      ctx.moveTo(tx, y + height - 4 * scale);
+      ctx.lineTo(tx, y + height + 3 * scale);
+      ctx.stroke();
+    }
+  }
+
+  // Dynamic min / max labels directly beneath ends (scaled)
+  const fmtBound = v => (Number.isInteger(v) ? String(v) : v.toFixed(1));
+  const boundFontSize = Math.round(11 * scale);
+  ctx.font = `500 ${boundFontSize}px "IBM Plex Mono", monospace`;
+  ctx.fillStyle = 'rgba(206,208,206,0.75)';
+  ctx.textBaseline = 'top';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${fmtBound(tMin)}°C`, innerX, y + height + 6 * scale);
+  ctx.fillText(`${fmtBound(tMax)}°C`, innerX + innerW, y + height + 6 * scale);
+
+  // Compact dedicated scale for the floating temperature indicator badge & pointer
+  const badgeScale = scale * 0.7;
+
+  // Always display 1 decimal place and lock badge width to the widest possible value
+  const tempText = `${temp.toFixed(1)}°C`;
+  const maxTempText = `${tMax.toFixed(1)}°C`;
+  const triH = 7 * badgeScale;
+  const triW = 10 * badgeScale;
+  const badgeY = y + height + triH + 3 * badgeScale;
+  const badgeH = 22 * badgeScale;
+  const badgeFontSize = Math.round(12 * badgeScale);
+  ctx.font = `600 ${badgeFontSize}px "IBM Plex Mono", monospace`;
+  const widestTextW = showUnit ? ctx.measureText(maxTempText).width : 0;
+  const badgeW = showUnit ? Math.max(46 * badgeScale, widestTextW + 14 * badgeScale) : 14 * badgeScale;
+  // Keep badge neatly clamped inside the bar's horizontal bounds
+  const badgeX = Math.max(x, Math.min(x + width - badgeW, thumbX - badgeW / 2));
+
+  // Upward-pointing triangle touching the exact temperature position on the bar
+  ctx.fillStyle = '#0d131d';
+  ctx.strokeStyle = '#3a4250';
+  ctx.lineWidth = Math.max(1, 1.25 * badgeScale);
+  ctx.beginPath();
+  ctx.moveTo(thumbX, y + height + 1);
+  ctx.lineTo(thumbX - triW / 2, badgeY + 1);
+  ctx.lineTo(thumbX + triW / 2, badgeY + 1);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+
+  if (showUnit) {
+    roundRect(badgeX, badgeY, badgeW, badgeH, 5 * badgeScale);
+    ctx.fillStyle = '#0d131d';
+    ctx.fill();
+    ctx.strokeStyle = '#3a4250';
+    ctx.lineWidth = Math.max(1, 1.25 * badgeScale);
+    ctx.stroke();
+
+    ctx.fillStyle = '#FFFFFF';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(tempText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
+  }
+
+  ctx.restore();
+}
+
 function drawCrash(time) {
   const x = deadInfo.x - camX, y = H - deadInfo.y;
   const r = 20 + ((time * 40) % 30);
@@ -1826,12 +1965,6 @@ function predictFlight(raw, d) {
   return { ok: false, reason: 'The bird never reached the exit', x, y };
 }
 
-function nudge(dir) {
-  const s = ui.slider, step = parseFloat(s.step) || 1;
-  s.value = Math.min(parseFloat(s.max), Math.max(parseFloat(s.min), parseFloat(s.value) + dir * step));
-  updateValue(); updateDebugPath();
-}
-
 function updateScore() { ui.score.textContent = score; ui.best.textContent = best; }
 
 function showOverlay(title, text, btn, pre = '') {
@@ -1882,10 +2015,26 @@ addEventListener('keydown', e => {
     e.preventDefault();
     if (state === 'error') return;
     primaryAction();
-  } else if (state === 'choose' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
-    e.preventDefault();
-    nudge(e.code === 'ArrowRight' || e.code === 'ArrowUp' ? 1 : -1);
+  } else if (state === 'choose' && current && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+    const d = current.data;
+    const isLevel2 = Boolean(d.has_mag);
+    const isLevel3Inside = Boolean(d.has_qd && d.qd && qdState === 'inside');
+    if (isLevel2 || isLevel3Inside) {
+      e.preventDefault();
+      if (e.code === 'ArrowUp') keysHeld.up = true;
+      else keysHeld.down = true;
+    }
   }
+});
+
+addEventListener('keyup', e => {
+  if (e.code === 'ArrowUp') keysHeld.up = false;
+  else if (e.code === 'ArrowDown') keysHeld.down = false;
+});
+
+addEventListener('blur', () => {
+  keysHeld.up = false;
+  keysHeld.down = false;
 });
 
 ui.slider.addEventListener('input', () => { updateValue(); updateDebugPath(); });
