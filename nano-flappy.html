@@ -5,128 +5,336 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Nano Flappy</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+
 <style>
+@import url('https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap');
+
 :root {
-  --bg: #0b1020;
-  --panel: #141b33;
-  --text: #e8ecf8;
-  --muted: #9aa4c4;
-  --accent: #ffcc33;
+  --bg: #04080F;
+  --panel: #0d131d;
+  --border: #2a303a;
+  --text: #FFFFFF;
+  --muted: #CED0CE;
+  --alabaster: #E6E8E6;
+  --accent: #F15025;
+  --accent-ink: #FFFFFF;
+  --danger: #F15025;
 }
+
 * { box-sizing: border-box; }
+
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Space Grotesk", sans-serif;
 }
-#app { max-width: 1000px; margin: 0 auto; padding: 16px 16px 48px; }
 
-header { min-height: 64px; }
-#banner { font-size: clamp(16px, 2.4vw, 22px); font-weight: 650; }
-#info { color: var(--muted); font-size: 14px; margin-top: 4px; }
+#app {
+  width: 100%;
+  max-width: min(96vw, calc((100vh - 230px) * (1000 / 600)));
+  margin: 0 auto;
+  padding: 16px 16px 28px;
+}
 
-#hud { display: flex; gap: 24px; color: var(--muted); margin: 8px 0; }
-#hud b { color: var(--text); }
+#hud {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: clamp(13px, 1.5vw, 15px);
+  color: var(--muted);
+  margin-bottom: 10px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+#banner {
+  color: var(--text);
+  font-family: "Space Grotesk", sans-serif;
+  font-size: clamp(15px, 2vw, 18px);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+#scores { display: flex; gap: 18px; white-space: nowrap; }
+#hud b { color: var(--accent); font-weight: 600; }
+#menu-btn { padding: 5px 14px; font-size: 13px; }
+
+#info {
+  font-family: "IBM Plex Mono", monospace;
+  color: var(--muted);
+  font-size: clamp(13px, 1.5vw, 15px);
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: var(--panel);
+  border-left: 3px solid var(--accent);
+}
 
 #stage {
   position: relative;
-  border-radius: 12px;
+  border: 2px solid var(--border);
+  border-radius: 2px;
   overflow: hidden;
-  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45);
+  width: 100%;
 }
-canvas { display: block; width: 100%; height: auto; aspect-ratio: 1000 / 600; }
 
-#timer { position: absolute; top: 0; left: 0; right: 0; height: 6px; background: rgba(255, 255, 255, 0.08); }
+canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 1000 / 600;
+  cursor: crosshair;
+}
+
+#timer { width: 100%; height: 8px; background: rgba(255, 255, 255, 0.08); }
 #timer-bar { height: 100%; width: 0; background: var(--accent); }
-#timer-bar.low { background: #ff5a5a; }
+#timer-bar.low { background: var(--danger); }
+
+#timer-readout {
+  font-family: "IBM Plex Mono", monospace;
+  font-size: clamp(22px, 3vw, 30px);
+  font-weight: 600;
+  text-align: center;
+  line-height: 1.1;
+  color: var(--accent);
+  margin-bottom: 6px;
+}
+#timer-readout.low { color: var(--danger); }
+#timer-readout[hidden] { display: none; }
+#timer-readout.invisible { visibility: hidden; }
 
 #overlay {
   position: absolute; inset: 0;
   display: flex; flex-direction: column; align-items: center; justify-content: center;
   text-align: center; padding: 24px;
-  background: rgba(8, 12, 26, 0.8);
+  background: rgba(4, 8, 15, 0.88);
 }
-#overlay[hidden] { display: none; }
-#overlay h2 { margin: 0 0 8px; font-size: 32px; }
-#overlay p { color: var(--muted); max-width: 560px; line-height: 1.5; }
+#overlay[hidden], #menu[hidden], #settings-modal[hidden] { display: none; }
+
+#menu {
+  position: absolute; inset: 0; padding: 5%;
+  background: rgba(4, 8, 15, 0.94);
+  display: flex; flex-direction: column; gap: 14px;
+}
+#menu-note {
+  margin: 0;
+  text-align: center;
+  font-family: "IBM Plex Mono", monospace;
+  color: var(--muted);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+#cards { flex: 1; display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 12px; }
+.card { position: relative; display: flex; flex-direction: column; gap: 6px; }
+
+.card > button.level-btn {
+  flex: 1;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  background: var(--panel);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  border-radius: 2px;
+  padding: 8px;
+  font-size: clamp(16px, 2.2vw, 22px);
+  font-weight: 700;
+  box-shadow: none;
+  transition: border-color 0.12s, background 0.12s, transform 0.12s;
+}
+.card > button.level-btn:hover {
+  border-color: var(--accent);
+  background: #131b29;
+  transform: translate(-2px, -2px);
+  box-shadow: 2px 2px 0 var(--accent);
+}
+.card small {
+  font-family: "IBM Plex Mono", monospace;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+
+.card > button.settings-btn {
+  background: transparent;
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 5px 10px;
+  font-family: "IBM Plex Mono", monospace;
+  font-size: 12px;
+  font-weight: 400;
+  display: flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer;
+}
+.card > button.settings-btn:hover { border-color: var(--text); color: var(--text); }
+
+#settings-modal {
+  position: absolute; inset: 0;
+  background: rgba(4, 8, 15, 0.85);
+  display: flex; align-items: center; justify-content: center; padding: 24px; z-index: 10;
+}
+#settings-box {
+  position: relative;
+  width: min(92%, 440px);
+  max-height: 100%;
+  background: var(--panel);
+  border: 1.5px solid var(--border);
+  border-radius: 2px;
+  padding: 20px 24px 24px;
+  box-shadow: 6px 6px 0 rgba(0, 0, 0, 0.5);
+  display: flex; flex-direction: column; gap: 16px;
+  overflow: hidden;
+}
+#settings-title { margin: 0; font-size: 18px; font-weight: 700; padding-right: 28px; }
+#settings-close {
+  position: absolute; top: 10px; right: 10px;
+  background: transparent; color: var(--muted); border: 0;
+  padding: 2px 8px; font-size: 20px; line-height: 1.2; cursor: pointer;
+}
+#settings-close:hover { color: var(--text); }
+
+#settings-body {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 18px;
+  flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 6px;
+  font-family: "IBM Plex Mono", monospace; color: var(--muted); font-size: 13px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+#settings-body::-webkit-scrollbar { width: 6px; }
+#settings-body::-webkit-scrollbar-track { background: transparent; }
+#settings-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+#settings-body::-webkit-scrollbar-thumb:hover { background: var(--accent); }
+.settings-section {
+  width: 100%;
+  border: 1px solid var(--border);
+  border-radius: 2px;
+  padding: 10px 12px 12px;
+  background: rgba(255, 255, 255, 0.02);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.settings-section-title {
+  width: 100%;
+  text-align: left;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--accent);
+  margin-bottom: 2px;
+}
+#settings-body label { display: flex; align-items: center; gap: 6px; cursor: pointer; color: var(--text); }
+#settings-body input[type="checkbox"] { accent-color: var(--accent); margin: 0; width: 15px; height: 15px; cursor: pointer; }
+#settings-body input[type="number"] {
+  width: 88px; padding: 4px 6px; border-radius: 2px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+  font-family: "IBM Plex Mono", monospace; font-size: 13px; text-align: center;
+}
+#settings-body input[type="number"]:focus { outline: none; border-color: var(--accent); }
+
+#overlay h2 { margin: 0 0 8px; font-size: 32px; letter-spacing: -0.02em; }
+#overlay p { font-family: "IBM Plex Mono", monospace; font-size: 14px; color: var(--muted); max-width: 560px; line-height: 1.5; }
 #overlay pre {
   max-width: 92%; max-height: 50%; overflow: auto; text-align: left;
-  background: rgba(0, 0, 0, 0.6); padding: 12px; border-radius: 8px;
-  font-size: 12px; color: #ffb4b4; white-space: pre-wrap;
+  background: #04080F; border: 1px solid var(--border); padding: 12px; border-radius: 2px;
+  font-size: 12px; color: #ff8a8a; white-space: pre-wrap;
 }
 
 button {
-  font: inherit; font-weight: 600;
-  background: var(--accent); color: #1a1300;
-  border: 0; border-radius: 8px; padding: 10px 20px; cursor: pointer;
+  font: inherit; font-weight: 700;
+  background: var(--accent); color: var(--accent-ink);
+  border: 1px solid var(--accent); border-radius: 2px;
+  padding: 9px 18px; cursor: pointer;
 }
-button:hover { filter: brightness(1.08); }
+button:hover { filter: brightness(0.95); }
 
-#controls {
-  display: flex; align-items: center; gap: 12px; margin-top: 12px;
-  background: var(--panel); padding: 12px 16px; border-radius: 12px;
+#controls { display: none !important; }
+
+#code-section { margin-top: 32px; }
+#show-code {
+  background: transparent; color: var(--muted);
+  border: 1px solid var(--border); border-radius: 2px;
+  padding: 6px 14px; font-family: "IBM Plex Mono", monospace; font-size: 13px; font-weight: 400;
 }
-#controls.disabled { opacity: 0.45; pointer-events: none; }
-#choice { flex: 1; accent-color: var(--accent); }
-#choice-value { min-width: 90px; text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
-#help { color: var(--muted); font-size: 13px; }
-
-#code-section { margin-top: 40px; }
-#show-code { background: transparent; color: var(--text); border: 1px solid #2b3760; border-radius: 999px; padding: 6px 16px; font-weight: 500; }
-#show-code:hover { border-color: var(--accent); color: var(--accent); filter: none; }
+#show-code:hover { border-color: var(--accent); color: var(--accent); }
 #code-box { margin-top: 12px; }
 #code-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 10px; }
-#code-head button { padding: 6px 16px; border-radius: 999px; font-weight: 600; }
-#code-head button.plain { background: transparent; color: var(--text); border: 1px solid #2b3760; font-weight: 500; }
-#code-head button.plain:hover { border-color: var(--accent); color: var(--accent); filter: none; }
-#code-head button:disabled { opacity: 0.5; cursor: default; }
-#code-status { color: var(--muted); font-size: 13px; }
+#code-head button { padding: 6px 14px; font-size: 13px; }
+#code-head button.plain { background: transparent; color: var(--text); border: 1px solid var(--border); font-weight: 500; }
+#code-head button.plain:hover { border-color: var(--accent); color: var(--accent); }
+#code-head button:disabled { opacity: 0.4; cursor: default; }
+#code-status { font-family: "IBM Plex Mono", monospace; color: var(--muted); font-size: 12.5px; }
+
 #editor {
   display: block; width: 100%; min-height: 520px; resize: vertical;
-  margin: 0; padding: 16px; border-radius: 10px; background: var(--panel); border: 1px solid #24304f;
-  font: 13px/1.55 "JetBrains Mono", Consolas, ui-monospace, monospace; color: #cfd8ee;
+  margin: 0; padding: 16px; border-radius: 2px;
+  background: var(--panel); border: 1px solid var(--border);
+  font: 13px/1.55 "IBM Plex Mono", ui-monospace, monospace; color: #E6E8E6;
   white-space: pre; overflow: auto; tab-size: 4;
 }
 #editor:focus { outline: none; border-color: var(--accent); }
 #console {
-  margin: 10px 0 0; padding: 12px 14px; border-radius: 10px; background: #05080f;
-  font: 12.5px/1.5 Consolas, ui-monospace, monospace; color: #ffb4b4; white-space: pre-wrap; overflow-x: auto;
+  margin: 10px 0 0; padding: 12px 14px; border-radius: 2px;
+  background: #04080F; border: 1px solid #4a2323;
+  font: 12.5px/1.5 "IBM Plex Mono", ui-monospace, monospace; color: #ff9c9c; white-space: pre-wrap; overflow-x: auto;
 }
 </style>
+
 </head>
 <body>
 <div id="app">
-  <header>
-    <div id="banner">Nano Flappy</div>
-    <div id="info"></div>
-  </header>
-
   <div id="hud">
-    <span>Score <b id="score">0</b></span>
-    <span>Best <b id="best">0</b></span>
+    <div id="banner">Move the mouse to aim | Click anywhere to launch</div>
+    <div id="scores">
+      <span>Score <b id="score">0</b></span>
+      <span>Best <b id="best">0</b></span>
+    </div>
+    <button id="menu-btn" hidden>Menu</button>
   </div>
 
+  <div id="timer-readout" hidden></div>
+
   <div id="stage">
-    <canvas id="game"></canvas>
     <div id="timer"><div id="timer-bar"></div></div>
+    <canvas id="game"></canvas>
     <div id="overlay">
       <h2 id="overlay-title">Loading…</h2>
       <p id="overlay-text"></p>
       <pre id="overlay-pre" hidden></pre>
       <button id="overlay-btn" hidden>Start</button>
+      <button id="overlay-menu" hidden style="margin-top: 10px">Level menu</button>
+    </div>
+    <div id="menu" hidden>
+      <p id="menu-note"></p>
+      <div id="cards"></div>
+    </div>
+    <div id="settings-modal" hidden>
+      <div id="settings-box">
+        <button id="settings-close" aria-label="Close">×</button>
+        <h3 id="settings-title">Settings</h3>
+        <div id="settings-body"></div>
+      </div>
     </div>
   </div>
 
   <div id="controls" class="disabled">
-    <label id="choice-label" for="choice">Angle</label>
-    <input type="range" id="choice" min="-45" max="45" step="1" value="0">
-    <output id="choice-value">0°</output>
+    <label id="choice-label" for="choice" hidden>Angle</label>
+    <input type="range" id="choice" min="-45" max="45" step="1" value="0" hidden>
+    <output id="choice-value" hidden>0°</output>
     <button id="launch">Launch ▶</button>
   </div>
-  <p id="help">← → to adjust · Space to launch · the timer launches for you when it runs out</p>
 
-  <section id="code-section">
+  <div id="info"></div>
+
+  <section id="code-section" hidden>
     <button id="show-code">Show the code</button>
     <div id="code-box" hidden>
       <div id="code-head">
@@ -164,6 +372,7 @@ your functions however you like (e.g. 1 game unit = 1 nm).
 The dict returned by setup() can contain:
 
     "title":  text shown above the game, e.g. "The bird is now a photon..."
+    "banner": instruction text shown at the top above the game (optional)
     "info":   smaller line under the title (optional)
     "choice": what the player picks before launching
               {"label": "Entry angle", "unit": "°",
@@ -176,6 +385,9 @@ The dict returned by setup() can contain:
     "pipes":  the obstacles. Each pipe fills the whole height except a gap
               [{"x": 500, "gap_y": 300, "gap": 100, "width": 56}]
     "markers": labelled dots (only drawn)  [{"x": 500, "y": 300, "label": "focus"}]
+    "hint_theta1": True/False, shows theta1 where the path meets the first region
+    "hint_inside": a length in game units of the path shown inside that region
+                   (0 = none). Both are help for the player while aiming.
 
 Anything else you put in the dict is ignored by the game but is passed back
 to path(choice, scene), so you can store physical parameters there.
@@ -185,9 +397,8 @@ the trajectory. If it ends before x = 1000, the game continues it in a
 straight line.
 
 Quick tests: copy this code into a .py file and run it with normal Python.
-Play test: add ?level=2 to the end of the file's address in the browser to
-only get level 2, and ?debug to see the full predicted path while choosing
-(e.g. ...nano-flappy.html?level=1&debug).
+Play test: pick a level on the start screen. Level 1 has a "debug" tick box
+that shows the full predicted path while you choose.
 """
 
 import math
@@ -195,6 +406,7 @@ import random
 import numpy as np
 
 W, H = 1000, 600  # scene size in game units (must match game.js)
+PASS_OFFSET = 45  # shared finish-zone distance past the pipe's right edge (Levels 2 & 3)
 
 
 # ---------------------------------------------------------------------------
@@ -208,29 +420,45 @@ def straight_line(x0, y0, angle_deg, x_end=W):
 # ---------------------------------------------------------------------------
 # LEVEL 1  (placeholder)
 # ---------------------------------------------------------------------------
+HINT_INSIDE_DEFAULT = 30                    # default hint length inside medium (game units)
+NU_MIN_DEFAULT = 8.4                        # default minimum frequency nu for Level 1
+NU_MAX_DEFAULT = 9.0                        # default maximum frequency nu for Level 1
 def level1_setup(difficulty):
     #Pipe positin parameters
-    low_limit_pipe  = 150
-    high_limit_pipe = 400
-    y_pipes = random.randint(low_limit_pipe, high_limit_pipe)
+    top_pipe_limit  = 195
+    bottom_pipe_limit = 405
     x_start = 500
-    gap = max(55, 130 - 6 * difficulty)
+    min_gap = 56*math.tan(math.radians(45))+2*13/(math.cos(math.radians(45)))
+    gap = max(min_gap+5, 130 - 6 * difficulty)
+    y_pipes = random.randint(int(top_pipe_limit-gap/2), int(bottom_pipe_limit+gap/2))
 
     #Bird position
     #y0_bird = random.randint(100, 500)
     y0_bird = 300
     #Medium
-    x0_medium = x_start - random.randint(150, 200)
-    n_negative = - 1 - random.random()
+    x0_medium = x_start - 150
+    #Parameters
+    nu_p, F, nu_0, gamma, Gamma = 19.0, 0.3, 7.9, 0.2, 0.2
+    nu_lo = min(NU_MIN_DEFAULT, NU_MAX_DEFAULT)
+    nu_hi = max(NU_MIN_DEFAULT, NU_MAX_DEFAULT)
+    nu = random.uniform(nu_lo, nu_hi) 
+    eps = (1 - nu_p**2 / (nu**2 + 1j*nu*gamma)).real 
+    mu  = (1 - F*nu**2 / (nu**2 - nu_0**2 + 1j*nu*Gamma)).real
+    n_negative = -math.sqrt(mu*eps)
+    #n_negative = random.uniform(-4.8, -1.0)
     x_medium_end = 750
     return {
         "title": f"Level 1: the bird is now a photon entering a medium with negative refractive index n = {n_negative:.2f}",
+        "banner": "Move the mouse to aim | Click anywhere to launch",
         "info": r"Tip: Snell's law $n_1 \sin\theta_1 = n_2 \sin\theta_2$ !!",
-        "choice": {"label": "Entry angle", "unit": "°", "min": -90, "max": 90,
+        "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
                    "step": 1, "default": 0, "preview": "angle"},
         "start": [30, y0_bird],
         "regions": [{"x0": x0_medium, "x1": x_medium_end, "label": f"n = {n_negative:.2f}", "color": "#8b7fd1"}],
         "pipes": [{"x": x_start, "gap_y": y_pipes, "gap": gap}],
+
+        "hint_theta1": True,     # show theta1 at the medium while aiming
+        "hint_inside": HINT_INSIDE_DEFAULT,  # length of path shown inside the medium (0 = none)
 
         "n_negative": n_negative,
         "x_medium_start": x0_medium,
@@ -264,19 +492,91 @@ def level1_path(choice, scene):
 
 
 # ---------------------------------------------------------------------------
-# LEVEL 2  (placeholder)
+# LEVEL 2  (magnetization + temperature)
 # ---------------------------------------------------------------------------
+MAG_COLORS = {1: "#2f7bff", -1: "#e53935"}  # blue = Up/North (+1), red = Down/South (-1)
+MAG_DT = 0.05                               # fixed time step (s) for flip probability check
+T_MIN = 80                                  # °C
+T_MAX = 110                                 # °C
+T_INIT_MIN_RATIO = 0.8                      # 0..1: initial random T is chosen from [T_MIN + ratio*(T_MAX-T_MIN), T_MAX]
+T_STEP = 0.5                                # °C per scroll tick (smaller = smoother/more continuous)
+T_DEFAULT = 95                              # fallback starting temperature (°C)
+PIPE_SPEED_INIT = 0.2                       # default initial angular speed (rad/s)
+PIPE_SPEED_INC = 0.02                       # default speed increase per point (rad/s)
+PIPE_MOVE_DEFAULT = True                    # default moving pipe toggle
+PIPE_SPEED_MAX = 3.5                        # default max angular speed (rad/s)
+
+def life_time(T):
+    """
+    Neel-Arrhenius retention lifetime tau(T) in seconds
+    recalibrated for tau(0 °C) = 10 s and tau(100 °C) = 0.2 s.
+    T is in °C, converted to Kelvin internally.
+    """
+    import math
+
+    # Local constants (scoped to this function only)
+    tau_0 = 1e-9                                   # attempt time (s)
+    k_B = 1.380649e-23                             # Boltzmann constant (J/K)
+    d_free = 20e-9                                 # free-layer diameter (m)
+    t_free = 1.2e-9                                # free-layer thickness (m)
+    V_free = math.pi * (d_free / 2) ** 2 * t_free  # ~3.77e-25 m^3
+
+    alpha = -2.435e3                               # J / (m^3 * K)
+    beta = 1.160e6                         # J / m^3
+
+    T_K = T + 273.15
+    K_eff = alpha * T_K + beta
+    delta = (K_eff * V_free) / (k_B * T_K)
+    return tau_0 * math.exp(delta)
+
+
 def level2_setup(difficulty):
-    y0 = random.uniform(230, 370)
-    gap = max(55, 130 - 6 * difficulty)
+    # Same pipe gap-sizing and random-height logic as Level 1
+    top_pipe_limit = 195
+    bottom_pipe_limit = 405
+    x_start = 500
+    min_gap = 56 * math.tan(math.radians(45)) + 2 * 13 / math.cos(math.radians(45))
+    gap = max(min_gap + 5, 130 - 6 * difficulty)
+    gap_y_min = int(top_pipe_limit - gap / 2)
+    gap_y_max = int(bottom_pipe_limit + gap / 2)
+    y_pipes = random.randint(gap_y_min, gap_y_max)
+    mid_y = (gap_y_min + gap_y_max) / 2
+    amp_y = (gap_y_max - gap_y_min) / 2
+    phase0 = math.asin(max(-1.0, min(1.0, (y_pipes - mid_y) / amp_y))) if amp_y > 0 else 0.0
+
+    y0_bird = 300
+    pipe_mag = random.choice([1, -1])
+    mag_col = MAG_COLORS[pipe_mag]
+    mag_label = "↑" if pipe_mag == 1 else "↓"
+    gap_y0 = max(0, y_pipes - gap / 2)
+    gap_y1 = min(H, y_pipes + gap / 2)
+
     return {
-        "title": "Level 2 (placeholder): the bird is now a ...",
-        "info": "Placeholder physics: the bird flies in a straight line.",
+        "title": f"Level 2: match the pipe magnetization ({mag_label})",
+        "banner": "Aim: mouse | Temp: scroll or ↑/↓ | Click to launch",
+        "info": "Match your bird's magnetization (↑/↓) to the pipe gap! Lower T slows flipping and aiming.",
         "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
                    "step": 1, "default": 0, "preview": "angle"},
-        "start": [60, y0],
-        "regions": [{"x0": 470, "x1": 530, "label": "barrier", "color": "#4fb3ff"}],
-        "pipes": [{"x": 500, "gap_y": y0 + random.uniform(-80, 80), "gap": gap}],
+        "start": [30, y0_bird],
+        "regions": [{"x0": x_start - 28, "x1": x_start + 28, "y0": gap_y0, "y1": gap_y1,
+                     "label": mag_label, "color": mag_col}],
+        "pipes": [{"x": x_start, "gap_y": y_pipes, "gap": gap, "mag": pipe_mag}],
+
+        # Magnetization settings passed to frontend
+        "has_mag": True,
+        "mag_dt": MAG_DT,
+        "mag_colors": {"1": MAG_COLORS[1], "-1": MAG_COLORS[-1]},
+        "temp_min": T_MIN,
+        "temp_max": T_MAX,
+        "temp_init_min_ratio": T_INIT_MIN_RATIO,
+        "temp_step": T_STEP,
+        "temp_default": round(random.uniform(T_MIN, T_MAX) * 2) / 2,
+        "pass_offset": PASS_OFFSET,  # game units past the pipe's right edge to trigger a pass
+        "pipe_move": PIPE_MOVE_DEFAULT,  # smooth sine oscillation during aiming AND flight
+        "pipe_omega": min(PIPE_SPEED_MAX, PIPE_SPEED_INIT + PIPE_SPEED_INC * difficulty),  # angular speed (rad/s)
+        "pipe_phase": phase0,     # starting phase matching initial random y_pipes
+        "gap_y_min": gap_y_min,
+        "gap_y_max": gap_y_max,
     }
 
 
@@ -286,30 +586,162 @@ def level2_path(choice, scene):
 
 
 # ---------------------------------------------------------------------------
-# LEVEL 3  (placeholder)
+# LEVEL 3  (Quantum dots - color matching)
 # ---------------------------------------------------------------------------
+QD_R_MIN = 1.6          # nm (violet end, ~406 nm)
+QD_R_MAX = 4.2          # nm (red end)
+QD_R_STEP = 0.03        # nm per mouse-wheel tick
+QD_COLOR_DELTA = 30.0   # nm allowed color-matching tolerance (+/- delta)
+L3_MOVE_DEFAULT = True  # default shared moving QD & pipe toggle in Level 3
+L3_SPEED_INIT = 0.2     # default initial angular speed (rad/s) in Level 3
+L3_SPEED_INC = 0.02     # default speed increase per point (rad/s) in Level 3
+L3_SPEED_MAX = 3.5      # default max angular speed (rad/s) in Level 3
+QD_Y_MIN = 205          # lowest QD center (300 - 95)
+QD_Y_MAX = 395          # highest QD center (300 + 95)
+
+# Physical constants for the quantum dot optical transition energy E(R)
+QD_E_GAP_EV = 1.751
+QD_ME_EFF = 0.13 * 9.1093837e-31
+QD_MH_EFF = 0.45 * 9.1093837e-31
+QD_EPS_R = 10.6
+QD_EPS_0 = 8.8541878128e-12
+QD_HBAR = 1.054571817e-34
+QD_H = 6.62607015e-34
+QD_C = 2.99792458e8
+QD_E_CHARGE = 1.602176634e-19
+
+
+def qd_energy(R_nm):
+    """Lowest optical transition energy E(R) in eV for a QD of radius R (nm)."""
+    R = float(R_nm) * 1e-9
+    confinement_j = (QD_HBAR ** 2 * math.pi ** 2 / (2.0 * R ** 2)) * (1.0 / QD_ME_EFF + 1.0 / QD_MH_EFF)
+    coulomb_j = (1.78 * QD_E_CHARGE ** 2) / (4.0 * math.pi * QD_EPS_0 * QD_EPS_R * R)
+    return QD_E_GAP_EV + (confinement_j - coulomb_j) / QD_E_CHARGE
+
+
+def qd_wavelength(R_nm):
+    """Emission wavelength lambda(R) = hc / E(R) in nm."""
+    E_ev = qd_energy(R_nm)
+    E_j = max(1e-30, E_ev * QD_E_CHARGE)
+    return (QD_H * QD_C / E_j) * 1e9
+
+
+def wavelength_to_rgb(wl, gamma=0.8):
+    """
+    Convert wavelength in nm (380 - 750) to an (R, G, B) tuple (0 - 255)
+    using Dan Bruton's (1996) piecewise-linear approximation.
+    """
+    wl = float(wl)
+    if 380 <= wl <= 440:
+        r, g, b = -(wl - 440) / (440 - 380), 0.0, 1.0
+    elif 440 < wl <= 490:
+        r, g, b = 0.0, (wl - 440) / (490 - 440), 1.0
+    elif 490 < wl <= 510:
+        r, g, b = 0.0, 1.0, -(wl - 510) / (510 - 490)
+    elif 510 < wl <= 580:
+        r, g, b = (wl - 510) / (580 - 510), 1.0, 0.0
+    elif 580 < wl <= 645:
+        r, g, b = 1.0, -(wl - 645) / (645 - 580), 0.0
+    elif 645 < wl <= 750:
+        r, g, b = 1.0, 0.0, 0.0
+    else:
+        return (0, 0, 0)
+
+    if 380 <= wl < 420:
+        factor = 0.3 + 0.7 * (wl - 380) / (420 - 380)
+    elif 700 < wl <= 750:
+        factor = 0.3 + 0.7 * (750 - wl) / (750 - 700)
+    else:
+        factor = 1.0
+
+    to_byte = lambda c: 0 if c <= 0 else int(round(255 * ((c * factor) ** gamma)))
+    return (to_byte(r), to_byte(g), to_byte(b))
+
+
+def wavelength_to_hex(wl):
+    """Hex color string (#rrggbb) for drawing a wavelength in canvas."""
+    r, g, b = wavelength_to_rgb(wl)
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
 def level3_setup(difficulty):
-    y0 = random.uniform(230, 370)
-    gap = max(55, 130 - 6 * difficulty)
-    slope = math.tan(math.radians(random.uniform(-10, 10)))
+    top_pipe_limit = 195
+    bottom_pipe_limit = 405
+    x_pipe = 560
+    min_gap = 56 * math.tan(math.radians(45)) + 2 * 13 / math.cos(math.radians(45))
+    gap = max(min_gap + 5, 130 - 6 * difficulty)
+    gap_y_min = int(top_pipe_limit - gap / 2)
+    gap_y_max = int(bottom_pipe_limit + gap / 2)
+    mid_y = (gap_y_min + gap_y_max) / 2
+    amp_y = (gap_y_max - gap_y_min) / 2
+    pipe_phase = random.uniform(0, 2 * math.pi)
+    y_pipe = mid_y + amp_y * math.sin(pipe_phase)
+
+    y0_bird = 300
+    x_start = 30
+    qd_x = (x_start + x_pipe) / 2  # 295: centered horizontally between start and tube
+    qd_mid_y = (QD_Y_MIN + QD_Y_MAX) / 2
+    qd_amp_y = (QD_Y_MAX - QD_Y_MIN) / 2
+    delta_phi = random.uniform(0, 2 * math.pi)
+    qd_phase = pipe_phase + delta_phi
+    qd_y = qd_mid_y + qd_amp_y * math.sin(qd_phase)
+
+    # Reachable wavelength bounds from QD_R_MIN and QD_R_MAX
+    wl_at_min_r = qd_wavelength(QD_R_MIN)
+    wl_at_max_r = qd_wavelength(QD_R_MAX)
+    wl_min = min(wl_at_min_r, wl_at_max_r)
+    wl_max = max(wl_at_min_r, wl_at_max_r)
+
+    # Tube color chosen uniformly in [wl_min, wl_max] (no radius attached to tube)
+    tube_wl = random.uniform(wl_min, wl_max)
+    tube_color = wavelength_to_hex(tube_wl)
+
+    # QD starts with its own random radius in [QD_R_MIN, QD_R_MAX]
+    qd_r = round(random.uniform(QD_R_MIN, QD_R_MAX) / QD_R_STEP) * QD_R_STEP
+    qd_r = max(QD_R_MIN, min(QD_R_MAX, qd_r))
+    qd_wl = qd_wavelength(qd_r)
+    qd_color = wavelength_to_hex(qd_wl)
+
     return {
-        "title": "Level 3 (placeholder): the bird is now a ...",
-        "info": "Placeholder physics: the bird flies in a straight line.",
+        "title": "Level 3: match the tube color with the quantum dot",
+        "banner": "Aim: mouse | Inside QD: scroll or ↑/↓ to tune R | Click to launch",
+        "info": "Fly into the quantum dot, scroll to tune its radius R (and color), then launch through the tube!",
         "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
                    "step": 1, "default": 0, "preview": "angle"},
-        "start": [60, y0],
-        "regions": [{"x0": 250, "x1": 850, "y0": 0, "y1": 600,
-                     "label": "medium 3", "color": "#3fd48a"}],
-        "pipes": [
-            {"x": 400, "gap_y": y0 + slope * 340, "gap": gap},
-            {"x": 750, "gap_y": y0 + slope * 690, "gap": gap},
-        ],
-        "markers": [{"x": 850, "y": 40, "label": "placeholder marker"}],
+        "start": [x_start, y0_bird],
+        "regions": [],
+        "pipes": [{"x": x_pipe, "gap_y": y_pipe, "gap": gap, "color": tube_color, "wl": tube_wl}],
+
+        # Quantum dot settings passed to frontend
+        "has_qd": True,
+        "qd": {
+            "x": qd_x,
+            "y": qd_y,
+            "r_nm": qd_r,
+            "r_min": QD_R_MIN,
+            "r_max": QD_R_MAX,
+            "r_step": QD_R_STEP,
+            "wl": qd_wl,
+            "color": qd_color,
+        },
+        "tube_wl": tube_wl,
+        "tube_color": tube_color,
+        "color_delta": QD_COLOR_DELTA,
+        "pass_offset": PASS_OFFSET,  # game units past the pipe's right edge to trigger a pass
+        "pipe_move": L3_MOVE_DEFAULT,
+        "pipe_omega": min(L3_SPEED_MAX, L3_SPEED_INIT + L3_SPEED_INC * difficulty),
+        "pipe_phase": pipe_phase,
+        "gap_y_min": gap_y_min,
+        "gap_y_max": gap_y_max,
+        "qd_move": L3_MOVE_DEFAULT,
+        "qd_phase": qd_phase,
+        "qd_y_min": QD_Y_MIN,
+        "qd_y_max": QD_Y_MAX,
     }
 
 
 def level3_path(choice, scene):
-    x0, y0 = scene["start"]
+    x0, y0 = scene.get("launch_start", scene["start"])
     return straight_line(x0, y0, choice)
 
 
@@ -349,13 +781,53 @@ const PIPE_W = 56;         // default pipe width
 const BIRD_R = 13;         // bird radius used for collisions
 const STEP = 2;            // path resampling step (game units)
 
-// difficulty curves (score = number of obstacles passed)
-const chooseTime = s => Math.max(2.5, 8 - 0.4 * s);   // seconds to choose
-const flySpeed   = s => Math.min(900, 380 + 25 * s);  // game units per second
+// ---------- Level 2 magnetization appearance (visual only) ----------
+const MAG_ARROW = {
+  shaftLength: 26,     // length from bird center to the base of the triangle
+  shaftWidth: 8,       // thickness of the arrow shaft
+  triSide: 18,         // side length of the equilateral triangle head
+  alpha: 0.78,         // transparency (0 to 1)
+};
+const MAG_FIELD_LINES = 5;   // number of vertical field lines across the gap
 
-const params = new URLSearchParams(location.search);
-const DEBUG = params.has('debug');
-const FORCE_LEVEL = params.has('level') ? parseInt(params.get('level'), 10) - 1 : null;
+// ---------- Level 2 temperature bar appearance (visual only) ----------
+const TEMP_BAR = {
+  x: 16,          // left edge in game units
+  y: 16,          // top edge in game units
+  width: 400,     // how far the bar extends left-to-right
+  height: 20,     // thickness of the bar itself
+  ticks: 5,       // number of small tick marks along the track
+  showUnit: true, // shows "88.5°C" inside the floating pointer badge
+};
+
+// ---------- Level 3 quantum dot settings (visual & pull-in behavior) ----------
+const QD_SPRING = {
+  k: 60,           // spring stiffness (higher = snappier pull to center)
+  c: 4,            // damping coefficient (critical = 2*sqrt(k) ~ 15.5; 4 gives a bouncy settle)
+  settleDist: 0.5, // snap to center once offset distance < settleDist (game units)
+  settleSpeed: 5,  // and speed < settleSpeed (game units / s)
+};
+const qdVisualRadius = (r_nm, r_min, r_max) => {
+  const t = Math.max(0, Math.min(1, (r_nm - r_min) / Math.max(0.01, r_max - r_min)));
+  return 18 + t * 20;            // visual radius in game units (18 .. 38)
+};
+
+// shared default timer settings (edit these once to change defaults for all modes)
+const SHARED_SHOW_COUNTDOWN = true;
+const SHARED_TIMER = { start: 8, decay: 0.4, noTimer: false };
+const DEFAULT_TIMER = {
+  0:      { ...SHARED_TIMER }, // Level 1
+  1:      { ...SHARED_TIMER }, // Level 2
+  2:      { ...SHARED_TIMER }, // Level 3
+  random: { ...SHARED_TIMER }, // Random / Endless
+};
+
+// difficulty curves (score = number of obstacles passed)
+const chooseTime = (s, m = mode) => {
+  const { start, decay } = getTimerConfig(m);
+  return Math.max(Math.min(2.5, start), start - decay * s);   // seconds to choose
+};
+const flySpeed   = s => Math.min(900, 380 + 25 * s);  // game units per second
 
 // ---------- canvas ----------
 const canvas = document.getElementById('game');
@@ -370,28 +842,100 @@ const $ = id => document.getElementById(id);
 const ui = {
   banner: $('banner'), info: $('info'), score: $('score'), best: $('best'),
   slider: $('choice'), label: $('choice-label'), value: $('choice-value'),
-  launch: $('launch'), controls: $('controls'), timerBar: $('timer-bar'),
+  launch: $('launch'), controls: $('controls'), timerBar: $('timer-bar'), timerReadout: $('timer-readout'),
   overlay: $('overlay'), oTitle: $('overlay-title'), oText: $('overlay-text'),
   oPre: $('overlay-pre'), oBtn: $('overlay-btn'),
-  showCode: $('show-code'), codeBox: $('code-box'), editor: $('editor'),
+  codeSection: $('code-section'), showCode: $('show-code'), codeBox: $('code-box'), editor: $('editor'),
   run: $('run'), resetCode: $('reset-code'), saveFile: $('save-file'),
   codeStatus: $('code-status'), console: $('console'),
+  menu: $('menu'), menuNote: $('menu-note'), cards: $('cards'),
+  menuBtn: $('menu-btn'), oMenu: $('overlay-menu'),
+  settingsModal: $('settings-modal'), settingsTitle: $('settings-title'),
+  settingsBody: $('settings-body'), settingsClose: $('settings-close'),
 };
 
 // ---------- state ----------
 let state = 'loading';   // loading | menu | choose | fly | transition | dead | error
 let score = 0;
-let best = loadBest();
+let best = 0;
+let mode = 'random';     // a level number (0, 1, 2) or 'random'
+let debugOn = false;     // only ever true in level 1
+let debugTicked = false; // the tick box in the level 1 settings modal
+// defaults loaded directly from Python (single source of truth)
+let SHARED_HINT_INSIDE = 30;
+let SHARED_NU_RANGE = { min: 7.92, max: 9.0 };
+let SHARED_PIPE_MOVE = true;
+let SHARED_PIPE_SPEED = { init: 0.2, inc: 0.02, max: 3.5 };
+let SHARED_TEMP_RANGE = { min: 80, max: 110 };
+let SHARED_L3_MOVE = true;
+let SHARED_L3_SPEED = { init: 0.2, inc: 0.02, max: 3.5 };
+let SHARED_L3_R_STEP = 0.03;
+let SHARED_L3_DELTA = 30.0;
+let hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
+let nuRangeSettings = {};
+const getNuRangeConfig = m => ({
+  ...SHARED_NU_RANGE,
+  ...(nuRangeSettings[m] || {}),
+});
+let pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
+let pipeSpeedSettings = {};
+let tempRangeSettings = {};
+let l3MoveSettings = { 2: SHARED_L3_MOVE, random: SHARED_L3_MOVE };
+let l3SpeedSettings = {};
+let l3RStepSettings = { 2: SHARED_L3_R_STEP, random: SHARED_L3_R_STEP };
+let l3DeltaSettings = { 2: SHARED_L3_DELTA, random: SHARED_L3_DELTA };
+const getL3SpeedConfig = m => ({
+  ...SHARED_L3_SPEED,
+  ...(l3SpeedSettings[m] || {}),
+});
+const getL3RStep = m => l3RStepSettings[m] ?? SHARED_L3_R_STEP;
+const getL3Delta = m => l3DeltaSettings[m] ?? SHARED_L3_DELTA;
+const getPipeSpeedConfig = m => ({
+  ...SHARED_PIPE_SPEED,
+  ...(pipeSpeedSettings[m] || {}),
+});
+const getTempRangeConfig = m => ({
+  ...SHARED_TEMP_RANGE,
+  ...(tempRangeSettings[m] || {}),
+});
+let showCountdownSettings = {};
+const showCountdown = m => showCountdownSettings[m] ?? SHARED_SHOW_COUNTDOWN;
+let timerSettings = {};
+const getTimerConfig = m => ({
+  ...(DEFAULT_TIMER[m] || SHARED_TIMER),
+  ...(timerSettings[m] || {}),
+});
 let current = null;      // {index, off, level, data}
 let next = null;
-let prevLevel = -1;
 let camX = 0;
 const bird = { x: 200, y: H / 2, angle: 0, flap: 0 };
 let timeLeft = 0, timeTotal = 1;
 let flight = null;       // {pts, pos, speed}
 let trans = null;
 let debugPath = null;
+let debugCheck = null;   // debug: will the current choice pass? {ok, reason, x, y}
 let deadInfo = null, deadAt = 0, shake = 0;
+let birdMag = 1;         // 1 = Up, -1 = Down
+let tSinceFlip = 0;      // seconds since last magnetization flip
+let magAccum = 0;        // fixed dt accumulator for flip checks
+let currentTemp = 50;    // °C
+let currentTau = 1;      // seconds (from Python life_time)
+let targetAngle = 0;     // target aim angle (deg) for temp-smoothed aiming
+let currentAngle = 0;    // continuous float aim angle (avoids <input step="1"> rounding lock)
+let pipeTime = 0;        // elapsed time for smooth sine pipe oscillation
+// Level 3 quantum dot runtime state
+let qdState = 'outside'; // 'outside' | 'inside' | 'launched_out'
+let birdWl = null;       // null = colorless, number = wavelength in nm
+let birdColor = null;    // hex color matching birdWl (null = hollow circle)
+let qdR = 2.5;           // current QD radius in nm
+let qdWl = 550;          // current QD wavelength in nm
+let qdColor = '#00ff00'; // current QD hex color
+let qdOffset = { x: 0, y: 0, vx: 0, vy: 0 }; // damped spring state relative to QD center
+let qdSettling = false;
+// Arrow-key hold state for smooth, fast keyboard adjustment (Levels 2 & 3)
+const keysHeld = { up: false, down: false };
+const KEY_TEMP_SPEED = 24;   // °C per second when holding ↑/↓ in Level 2
+const KEY_QD_SPEED = 1.6;    // nm per second when holding ↑/↓ in Level 3
 
 // =========================================================================
 //  Python bridge
@@ -411,6 +955,34 @@ def _js_setup(i, d):
 def _js_path(i, choice, scene_json):
     pts = LEVELS[i][1](float(choice), _json.loads(scene_json))
     return _json.dumps([[float(p[0]), float(p[1])] for p in pts])
+def _js_lifetime(T):
+    return float(life_time(float(T)))
+def _js_qd_info(R_nm):
+    wl = qd_wavelength(float(R_nm))
+    return _json.dumps({"wl": float(wl), "color": wavelength_to_hex(wl)})
+def _js_l1_n(nu):
+    nu_p, F, nu_0, gamma, Gamma = 19.0, 0.3, 7.9, 0.2, 0.2
+    eps = (1 - nu_p**2 / (nu**2 + 1j*nu*gamma)).real
+    mu  = (1 - F*nu**2 / (nu**2 - nu_0**2 + 1j*nu*Gamma)).real
+    return float(-math.sqrt(mu*eps))
+def _js_defaults():
+    return _json.dumps({
+        "hint_inside": float(globals().get("HINT_INSIDE_DEFAULT", 30)),
+        "nu_min": float(globals().get("NU_MIN_DEFAULT", 7.92)),
+        "nu_max": float(globals().get("NU_MAX_DEFAULT", 9.0)),
+        "pipe_move": bool(globals().get("PIPE_MOVE_DEFAULT", True)),
+        "pipe_speed_init": float(globals().get("PIPE_SPEED_INIT", 0.2)),
+        "pipe_speed_inc": float(globals().get("PIPE_SPEED_INC", 0.02)),
+        "pipe_speed_max": float(globals().get("PIPE_SPEED_MAX", 3.5)),
+        "temp_min": float(globals().get("T_MIN", 80)),
+        "temp_max": float(globals().get("T_MAX", 110)),
+        "l3_move": bool(globals().get("L3_MOVE_DEFAULT", True)),
+        "l3_speed_init": float(globals().get("L3_SPEED_INIT", 0.2)),
+        "l3_speed_inc": float(globals().get("L3_SPEED_INC", 0.02)),
+        "l3_speed_max": float(globals().get("L3_SPEED_MAX", 3.5)),
+        "qd_r_step": float(globals().get("QD_R_STEP", 0.03)),
+        "qd_color_delta": float(globals().get("QD_COLOR_DELTA", 30.0)),
+    })
 `;
 
 const PY_SOURCE = document.getElementById('py-src').textContent.replace(/^\n/, '');
@@ -426,8 +998,28 @@ async function loadCode(code) {
   pyodide.runPython(BRIDGE, { globals: ns });
   const count = ns.get('_js_count')();
   if (!count) throw new Error('LEVELS is empty.');
-  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path') };
+  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path'), lifetime: ns.get('_js_lifetime'), qdInfo: ns.get('_js_qd_info'), defaults: ns.get('_js_defaults'), l1N: ns.get('_js_l1_n') };
   nLevels = count;
+  // sync JS defaults from Python (single source of truth)
+  const pyDef = JSON.parse(pyFns.defaults());
+  SHARED_HINT_INSIDE = pyDef.hint_inside;
+  SHARED_NU_RANGE = { min: pyDef.nu_min ?? 7.92, max: pyDef.nu_max ?? 9.0 };
+  SHARED_PIPE_MOVE = pyDef.pipe_move;
+  SHARED_PIPE_SPEED = { init: pyDef.pipe_speed_init, inc: pyDef.pipe_speed_inc, max: pyDef.pipe_speed_max };
+  SHARED_TEMP_RANGE = { min: pyDef.temp_min, max: pyDef.temp_max };
+  SHARED_L3_MOVE = pyDef.l3_move;
+  SHARED_L3_SPEED = { init: pyDef.l3_speed_init, inc: pyDef.l3_speed_inc, max: pyDef.l3_speed_max };
+  SHARED_L3_R_STEP = pyDef.qd_r_step ?? 0.03;
+  SHARED_L3_DELTA = pyDef.qd_color_delta ?? 30.0;
+  hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
+  nuRangeSettings = {};
+  pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
+  pipeSpeedSettings = {};
+  tempRangeSettings = {};
+  l3MoveSettings = { 2: SHARED_L3_MOVE, random: SHARED_L3_MOVE };
+  l3SpeedSettings = {};
+  l3RStepSettings = { 2: SHARED_L3_R_STEP, random: SHARED_L3_R_STEP };
+  l3DeltaSettings = { 2: SHARED_L3_DELTA, random: SHARED_L3_DELTA };
 }
 
 async function initPython() {
@@ -456,6 +1048,7 @@ function normalizeScene(d) {
   return {
     ...d,
     title: d.title || 'Unknown phenomenon',
+    banner: d.banner || 'Move the mouse to aim | Click anywhere to launch',
     info: d.info || '',
     start: d.start || [60, H / 2],
     regions: d.regions || [],
@@ -470,19 +1063,51 @@ function normalizeScene(d) {
 }
 
 function pickLevel() {
-  if (FORCE_LEVEL !== null && FORCE_LEVEL >= 0 && FORCE_LEVEL < nLevels) return FORCE_LEVEL;
-  if (nLevels === 1) return 0;
-  let l;
-  do { l = Math.floor(Math.random() * nLevels); } while (l === prevLevel);
-  prevLevel = l;
-  return l;
+  return mode === 'random' ? Math.floor(Math.random() * nLevels) : mode;
 }
 
 function makeScene(index) {
   const level = pickLevel();
   const raw = safe(`level ${level + 1} setup`, () => JSON.parse(pyFns.setup(level, score)));
   if (!raw) return null;
-  return { index, off: index * (W + CORRIDOR), level, data: normalizeScene(raw) };
+  const data = normalizeScene(raw);
+  if (level === 0) {
+    const key = mode === 0 ? 0 : 'random';
+    data.hint_inside = hintInsideSettings[key];
+    const nr = getNuRangeConfig(key);
+    const nuMin = Math.min(nr.min, nr.max);
+    const nuMax = Math.max(nr.min, nr.max);
+    const nuVal = nuMin + Math.random() * Math.max(0, nuMax - nuMin);
+    if (pyFns && pyFns.l1N) {
+      const nNeg = pyFns.l1N(nuVal);
+      if (Number.isFinite(nNeg)) {
+        data.n_negative = nNeg;
+        data.title = `Level 1: the bird is now a photon entering a medium with negative refractive index n = ${nNeg.toFixed(2)}`;
+        if (data.regions && data.regions[0]) {
+          data.regions[0].label = `n = ${nNeg.toFixed(2)}`;
+        }
+      }
+    }
+  } else if (level === 1) {
+    const key = mode === 1 ? 1 : 'random';
+    const spd = getPipeSpeedConfig(key);
+    const tr = getTempRangeConfig(key);
+    data.pipe_move = pipeMoveSettings[key];
+    data.pipe_omega = Math.min(spd.max, spd.init + spd.inc * score);
+    data.temp_min = tr.min;
+    data.temp_max = tr.max;
+  } else if (level === 2) {
+    const key = mode === 2 ? 2 : 'random';
+    const spd = getL3SpeedConfig(key);
+    const mv = l3MoveSettings[key];
+    const om = Math.min(spd.max, spd.init + spd.inc * score);
+    data.pipe_move = mv;
+    data.qd_move = mv;
+    data.pipe_omega = om;
+    if (data.qd) data.qd.r_step = getL3RStep(key);
+    data.color_delta = getL3Delta(key);
+  }
+  return { index, off: index * (W + CORRIDOR), level, data };
 }
 
 function computePath(scene, value) {
@@ -493,14 +1118,29 @@ function computePath(scene, value) {
 // =========================================================================
 //  Game flow
 // =========================================================================
+
 function startGame() {
+  closeSettings();
+  ui.menu.hidden = true; // Hide the level-selection window
+  ui.codeSection.hidden = true;
+  ui.codeBox.hidden = true;
+  ui.showCode.textContent = 'Show the code';
   hideOverlay();
-  score = 0; updateScore();
-  next = null; deadInfo = null; prevLevel = -1; shake = 0;
+
+  debugOn = debugTicked && mode === 0;
+  best = loadBest(mode);
+  ui.menuBtn.hidden = false;
+  score = 0;
+  updateScore();
+  next = null;
+  flight = trans = null;
+  deadInfo = null;
+  shake = 0;
   current = makeScene(0);
   if (!current) return;
   enterChoose();
 }
+
 
 function enterChoose() {
   const d = current.data;
@@ -509,22 +1149,75 @@ function enterChoose() {
   bird.y = d.start[1];
   showSceneText(d);
   setupSlider(d.choice);
-  timeTotal = chooseTime(score);
+  if (d.has_mag) {
+    birdMag = Math.random() < 0.5 ? 1 : -1;
+    tSinceFlip = 0;
+    magAccum = 0;
+    const tMin = d.temp_min ?? 80, tMax = d.temp_max ?? 110;
+    const tStep = d.temp_step ?? 0.5;
+    const ratio = Math.max(0, Math.min(1, d.temp_init_min_ratio ?? 0));
+    const initMin = tMin + ratio * Math.max(0, tMax - tMin);
+    currentTemp = Math.round((initMin + Math.random() * Math.max(0, tMax - initMin)) / tStep) * tStep;
+    currentTemp = Math.min(tMax, Math.max(initMin, currentTemp));
+    currentTau = pyFns && pyFns.lifetime ? pyFns.lifetime(currentTemp) : 1;
+    targetAngle = parseFloat(ui.slider.value);
+    currentAngle = targetAngle;
+  }
+  if (d.has_qd && d.qd) {
+    qdState = 'outside';
+    birdWl = null;
+    birdColor = null;
+    qdR = d.qd.r_nm;
+    qdWl = d.qd.wl;
+    qdColor = d.qd.color;
+    qdOffset = { x: 0, y: 0, vx: 0, vy: 0 };
+    qdSettling = false;
+    d.launch_start = d.start.slice();
+  }
+  pipeTime = 0;
+  const { noTimer } = getTimerConfig(mode);
+  timeTotal = chooseTime(score, mode);
   timeLeft = timeTotal;
   state = 'choose';
   ui.controls.classList.remove('disabled');
+  if (noTimer) {
+    ui.timerBar.style.width = '0%';
+    ui.timerReadout.hidden = true;
+    ui.timerReadout.classList.remove('invisible', 'low');
+  } else if (showCountdown(mode)) {
+    ui.timerReadout.hidden = false;
+    ui.timerReadout.classList.remove('invisible', 'low');
+    ui.timerReadout.textContent = Math.max(0, timeLeft).toFixed(1) + 's';
+  } else {
+    ui.timerReadout.hidden = true;
+    ui.timerReadout.classList.remove('invisible');
+  }
   updateDebugPath();
 }
 
 function launch() {
   if (state !== 'choose') return;
-  const value = parseFloat(ui.slider.value);
+  if (current && current.data && current.data.has_qd) {
+    if (qdState === 'inside') {
+      qdState = 'launched_out';
+      qdSettling = false;
+      current.data.launch_start = [bird.x - current.off, bird.y];
+    } else {
+      current.data.launch_start = current.data.start.slice();
+    }
+  }
+  const value = (current && current.data && current.data.has_mag) ? currentAngle : parseFloat(ui.slider.value);
   const pts = computePath(current, value);
   if (!pts) return;
   flight = { pts: buildFlight(pts, current.data), pos: 0, speed: flySpeed(score) };
   state = 'fly';
   ui.controls.classList.add('disabled');
   ui.timerBar.style.width = '0%';
+  if (!getTimerConfig(mode).noTimer && showCountdown(mode)) {
+    ui.timerReadout.classList.add('invisible');
+  } else {
+    ui.timerReadout.hidden = true;
+  }
   placeBird(0);
 }
 
@@ -561,10 +1254,22 @@ function updateFlight(dt) {
   const old = f.pos;
   f.pos += f.speed * dt / STEP;
   const end = Math.min(Math.floor(f.pos), f.pts.length - 1);
+  const d = current.data;
+  let passX = W;
+  if (d.pass_offset != null && d.pipes.length > 0) {
+    const lastPipe = d.pipes[d.pipes.length - 1];
+    passX = Math.min(W, lastPipe.x + (lastPipe.width || PIPE_W) / 2 + d.pass_offset);
+  }
   for (let i = Math.floor(old) + 1; i <= end; i++) {
     const [x, y] = f.pts[i];
-    if (x >= W) { placeBird(i); return beginTransition(); }
-    const hit = collide(x, y, current.data);
+    if (d.has_qd && d.qd && qdState === 'outside') {
+      const qr = qdVisualRadius(qdR, d.qd.r_min, d.qd.r_max);
+      if (Math.hypot(x - d.qd.x, y - d.qd.y) <= qr + BIRD_R) {
+        return enterQuantumDot(d);
+      }
+    }
+    if (x >= passX) { placeBird(i); return beginTransition(); }
+    const hit = collide(x, y, d);
     if (hit) { placeBird(i); return crash(hit); }
   }
   if (f.pos >= f.pts.length - 1) {
@@ -572,6 +1277,36 @@ function updateFlight(dt) {
     return crash('The bird never reached the exit');
   }
   placeBird(f.pos);
+}
+
+// Easy-to-modify hook for how the bird is pulled into the quantum dot
+function enterQuantumDot(d) {
+  // Capture incoming flight velocity (momentum) at the moment of impact
+  let vx = 0, vy = 0;
+  if (flight && flight.pts && flight.pts.length >= 2) {
+    const i = Math.max(0, Math.min(Math.floor(flight.pos), flight.pts.length - 2));
+    const [x0, y0] = flight.pts[i], [x1, y1] = flight.pts[i + 1];
+    const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+    vx = ((x1 - x0) / len) * flight.speed;
+    vy = ((y1 - y0) / len) * flight.speed;
+  }
+  qdState = 'inside';
+  birdWl = qdWl;
+  birdColor = qdColor;
+  qdOffset = {
+    x: (bird.x - current.off) - d.qd.x,
+    y: bird.y - d.qd.y,
+    vx,
+    vy,
+  };
+  qdSettling = true;
+  d.launch_start = [bird.x - current.off, bird.y];
+  flight = null;
+  state = 'choose';
+  ui.controls.classList.remove('disabled');
+  if (!getTimerConfig(mode).noTimer && showCountdown(mode)) {
+    ui.timerReadout.classList.remove('invisible');
+  }
 }
 
 function placeBird(pos) {
@@ -591,6 +1326,15 @@ function collide(x, y, d) {
     const lo = p.gap_y - p.gap / 2, hi = p.gap_y + p.gap / 2;
     if (circleRect(x, y, p.x - hw, 0, p.x + hw, lo) ||
         circleRect(x, y, p.x - hw, hi, p.x + hw, H)) return 'Hit a pipe';
+    if (d.has_mag && p.mag != null && x + BIRD_R > p.x - hw && x - BIRD_R < p.x + hw && birdMag !== p.mag) {
+      return 'Magnetization mismatch';
+    }
+    if (d.has_qd && p.wl != null && x + BIRD_R > p.x - hw && x - BIRD_R < p.x + hw) {
+      const delta = d.color_delta ?? 20;
+      if (birdWl == null || Math.abs(birdWl - p.wl) > delta) {
+        return 'Color mismatch';
+      }
+    }
   }
   return null;
 }
@@ -607,10 +1351,13 @@ function crash(reason) {
   deadInfo = { reason, x: bird.x, y: bird.y };
   deadAt = performance.now();
   shake = 1;
-  if (score > best) { best = score; saveBest(best); }
+  if (score > best) { best = score; saveBest(mode, best); }
   updateScore();
   setTimeout(() => {
-    if (state === 'dead') showOverlay('Game over', `${reason}. Score: ${score}`, 'Play again');
+    if (state === 'dead') {
+      showOverlay('Game over', `${reason}. Score: ${score}`, 'Play again');
+      ui.oMenu.hidden = false;
+    }
   }, 600);
 }
 
@@ -648,17 +1395,132 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
+function updateMovingPipes(dt) {
+  const d = current && current.data;
+  if (!d || !d.pipe_move || !d.pipes || d.pipes.length === 0) return;
+  pipeTime += dt;
+  const minY = d.gap_y_min ?? 130;
+  const maxY = d.gap_y_max ?? 470;
+  const midY = (minY + maxY) / 2;
+  const ampY = (maxY - minY) / 2;
+  const omega = d.pipe_omega ?? 1.1;
+  const phase0 = d.pipe_phase ?? 0;
+  const newY = midY + ampY * Math.sin(phase0 + omega * pipeTime);
+  const p = d.pipes[0];
+  p.gap_y = newY;
+  if (d.regions && d.regions.length > 0) {
+    d.regions[0].y0 = Math.max(0, newY - p.gap / 2);
+    d.regions[0].y1 = Math.min(H, newY + p.gap / 2);
+  }
+  if (d.has_qd && d.qd && d.qd_move) {
+    const qMin = d.qd_y_min ?? 205;
+    const qMax = d.qd_y_max ?? 395;
+    const qMid = (qMin + qMax) / 2;
+    const qAmp = (qMax - qMin) / 2;
+    const qPhase = d.qd_phase ?? 0;
+    d.qd.y = qMid + qAmp * Math.sin(qPhase + omega * pipeTime);
+    if (qdState === 'inside') {
+      bird.x = current.off + d.qd.x + qdOffset.x;
+      bird.y = d.qd.y + qdOffset.y;
+    }
+  }
+}
+
 function update(dt) {
   bird.flap += dt * (state === 'fly' || state === 'transition' ? 16 : 8);
   if (shake > 0) shake = Math.max(0, shake - dt * 2.5);
+  if (state === 'choose' || state === 'fly') updateMovingPipes(dt);
   if (state === 'choose') {
-    timeLeft -= dt;
-    const frac = Math.max(0, timeLeft) / timeTotal;
-    ui.timerBar.style.width = (100 * frac) + '%';
-    ui.timerBar.classList.toggle('low', frac < 0.3);
-    bird.angle = previewAngle();
-    if (timeLeft <= 0) launch();
+    const d = current && current.data;
+    if (d && d.has_qd && d.qd && qdState === 'inside' && qdSettling) {
+      const { k, c, settleDist, settleSpeed } = QD_SPRING;
+      const ax = -k * qdOffset.x - c * qdOffset.vx;
+      const ay = -k * qdOffset.y - c * qdOffset.vy;
+      qdOffset.vx += ax * dt;
+      qdOffset.vy += ay * dt;
+      qdOffset.x += qdOffset.vx * dt;
+      qdOffset.y += qdOffset.vy * dt;
+      if (Math.hypot(qdOffset.x, qdOffset.y) < settleDist &&
+          Math.hypot(qdOffset.vx, qdOffset.vy) < settleSpeed) {
+        qdOffset.x = 0; qdOffset.y = 0; qdOffset.vx = 0; qdOffset.vy = 0;
+        qdSettling = false;
+      }
+      bird.x = current.off + d.qd.x + qdOffset.x;
+      bird.y = d.qd.y + qdOffset.y;
+      d.launch_start = [bird.x - current.off, bird.y];
+    }
+    const keyDir = (keysHeld.up ? 1 : 0) - (keysHeld.down ? 1 : 0);
+    if (d && keyDir !== 0) {
+      if (d.has_mag) {
+        currentTemp = Math.min(d.temp_max ?? 100, Math.max(d.temp_min ?? 0, currentTemp + keyDir * KEY_TEMP_SPEED * dt));
+        if (pyFns && pyFns.lifetime) currentTau = pyFns.lifetime(currentTemp);
+      } else if (d.has_qd && d.qd && qdState === 'inside') {
+        qdR = Math.max(d.qd.r_min, Math.min(d.qd.r_max, qdR + keyDir * KEY_QD_SPEED * dt));
+        if (pyFns && pyFns.qdInfo) {
+          const info = JSON.parse(pyFns.qdInfo(qdR));
+          qdWl = info.wl;
+          qdColor = info.color;
+          birdWl = qdWl;
+          birdColor = qdColor;
+        }
+      }
+    }
+    if (d && d.has_mag) {
+      // Independent fixed-dt flip accumulator (does NOT affect player countdown timer)
+      const magDt = d.mag_dt || 0.05;
+      magAccum += dt;
+      while (magAccum >= magDt) {
+        magAccum -= magDt;
+        tSinceFlip += magDt;
+        const pFlip = 1 - Math.exp(-magDt / Math.max(0.01, currentTau));
+        if (Math.random() < pFlip) {
+          birdMag = -birdMag;
+          tSinceFlip = 0;
+        }
+      }
+      // Anti-cheat angle smoothing: lower T -> slower aiming response
+      const tNorm = Math.max(0, Math.min(1, (currentTemp - (d.temp_min ?? 0)) / Math.max(1, (d.temp_max ?? 100) - (d.temp_min ?? 0))));
+      const aimSpeed = 8 + Math.pow(tNorm, 1.5) * 152; // deg/s (never reaches 0 at T = 0)
+      const diff = targetAngle - currentAngle;
+      if (Math.abs(diff) > 0.05) {
+        currentAngle = Math.abs(diff) <= aimSpeed * dt ? targetAngle : currentAngle + Math.sign(diff) * aimSpeed * dt;
+        ui.slider.value = currentAngle;
+        updateValue();
+      }
+    }
+    const { noTimer } = getTimerConfig(mode);
+    if (noTimer) {
+      ui.timerBar.style.width = '0%';
+      bird.angle = previewAngle();
+    } else {
+      if (!debugOn) timeLeft -= dt;          // in debug mode the timer is paused
+      const frac = Math.max(0, timeLeft) / timeTotal;
+      ui.timerBar.style.width = (100 * frac) + '%';
+      ui.timerBar.classList.toggle('low', frac < 0.3);
+      if (showCountdown(mode)) {
+        ui.timerReadout.textContent = Math.max(0, timeLeft).toFixed(1) + 's';
+        ui.timerReadout.classList.toggle('low', frac < 0.3);
+      }
+      bird.angle = previewAngle();
+      if (timeLeft <= 0) launch();
+    }
   } else if (state === 'fly') {
+    const d = current && current.data;
+    if (d && d.has_qd && qdState !== 'launched_out') {
+      const { noTimer } = getTimerConfig(mode);
+      if (!noTimer && !debugOn) {
+        timeLeft -= dt;
+        const frac = Math.max(0, timeLeft) / timeTotal;
+        ui.timerBar.style.width = (100 * frac) + '%';
+        ui.timerBar.classList.toggle('low', frac < 0.3);
+        if (showCountdown(mode)) {
+          ui.timerReadout.classList.remove('invisible');
+          ui.timerReadout.textContent = Math.max(0, timeLeft).toFixed(1) + 's';
+          ui.timerReadout.classList.toggle('low', frac < 0.3);
+        }
+        if (timeLeft <= 0) return crash('Out of time');
+      }
+    }
     updateFlight(dt);
   } else if (state === 'transition') {
     updateTransition(dt);
@@ -666,8 +1528,11 @@ function update(dt) {
 }
 
 function previewAngle() {
-  const c = current.data.choice;
-  return c.preview === 'angle' ? parseFloat(ui.slider.value) * Math.PI / 180 : 0;
+  const d = current && current.data;
+  const c = d.choice;
+  if (c.preview !== 'angle') return 0;
+  const deg = d.has_mag ? currentAngle : parseFloat(ui.slider.value);
+  return deg * Math.PI / 180;
 }
 
 // =========================================================================
@@ -677,25 +1542,119 @@ function draw(time) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * 14 * shake, (Math.random() - 0.5) * 14 * shake);
   drawBackground(time);
-  for (const s of [current, next]) if (s) drawScene(s);
+  for (const s of [current, next]) if (s) drawScene(s, time);
   if (state === 'choose') {
-    if (DEBUG && debugPath) drawPath(debugPath, current);
+    if (debugOn && debugPath) { drawPath(debugPath, current); drawAngles(debugPath, current); drawCheck(current); }
+    else if (debugPath) drawHint(debugPath, current);
     drawPreview();
   }
   const bob = (state === 'choose' || state === 'menu') ? Math.sin(time * 4) * 3 : 0;
-  drawBird(bird.x - camX, H - bird.y + bob, bird.angle, bird.flap);
+  const birdX = bird.x - camX, birdY = H - bird.y + bob;
+
+  // Draw magnetization arrow in the background layer (behind the bird)
+  if (current && current.data && current.data.has_mag) {
+    const mCol = (current.data.mag_colors && current.data.mag_colors[String(birdMag)]) ||
+                 (birdMag === 1 ? '#2f7bff' : '#e53935');
+    drawMagArrow(birdX, birdY, birdMag, mCol);
+  }
+
+  let birdBodyColor = '#ffcc33';
+  let tempNorm = 0.5;
+  const isMagLevel = Boolean(current && current.data && current.data.has_mag);
+  if (current && current.data && current.data.has_qd) {
+    birdBodyColor = birdColor || '#FFFFFF';
+  } else if (isMagLevel) {
+    const tMin = current.data.temp_min ?? 80;
+    const tMax = current.data.temp_max ?? 110;
+    tempNorm = Math.max(0, Math.min(1, (currentTemp - tMin) / Math.max(1e-6, tMax - tMin)));
+    birdBodyColor = getTempBirdColor(tempNorm);
+  }
+  drawBird(birdX, birdY, bird.angle, bird.flap, birdBodyColor);
+  if (isMagLevel) {
+    drawBirdTempEffects(birdX, birdY, tempNorm, time);
+  }
+
+
+
+  if (current && current.data && current.data.has_mag && state === 'choose') {
+    drawTempBar(currentTemp, current.data.temp_min ?? 80, current.data.temp_max ?? 110);
+  }
+
+
+  drawHazardBorders(ctx, W, H, time);
+
   if (state === 'dead' && deadInfo) drawCrash(time);
+  ctx.restore();
+}
+
+
+function drawHazardBorders(ctx, width, height, time = 0) {
+  const barHeight = 8;        // Thin strip height in game units
+  const stripeWidth = 10;     // Width of each diagonal bar
+  const gap = 10;             // Space between bars
+  const period = stripeWidth + gap;
+
+  ctx.save();
+
+  // Top hazard bar (static yellow & black stripes)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, barHeight);
+  ctx.clip();
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(0, 0, width, barHeight);
+  ctx.fillStyle = '#f5c518';
+  for (let x = -period - barHeight; x < width + period; x += period) {
+    ctx.beginPath();
+    ctx.moveTo(x, barHeight);
+    ctx.lineTo(x + barHeight, 0);
+    ctx.lineTo(x + barHeight + stripeWidth, 0);
+    ctx.lineTo(x + stripeWidth, barHeight);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Bottom hazard bar (static yellow & black stripes)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, height - barHeight, width, barHeight);
+  ctx.clip();
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(0, height - barHeight, width, barHeight);
+  ctx.fillStyle = '#f5c518';
+  for (let x = -period - barHeight; x < width + period; x += period) {
+    ctx.beginPath();
+    ctx.moveTo(x, height);
+    ctx.lineTo(x + barHeight, height - barHeight);
+    ctx.lineTo(x + barHeight + stripeWidth, height - barHeight);
+    ctx.lineTo(x + stripeWidth, height);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Crisp thin divider lines at the inner edge of each bar
+  ctx.strokeStyle = 'rgba(245, 197, 24, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, barHeight + 0.5);
+  ctx.lineTo(width, barHeight + 0.5);
+  ctx.moveTo(0, height - barHeight - 0.5);
+  ctx.lineTo(width, height - barHeight - 0.5);
+  ctx.stroke();
+
   ctx.restore();
 }
 
 function drawBackground(time) {
   const g = ctx.createLinearGradient(0, 0, 0, H);
-  g.addColorStop(0, '#101a3a');
-  g.addColorStop(1, '#070b18');
+  g.addColorStop(0, '#0a101b');
+  g.addColorStop(1, '#04080F');
   ctx.fillStyle = g;
   ctx.fillRect(-20, -20, W + 40, H + 40);
   // parallax lattice
-  ctx.fillStyle = 'rgba(140,170,255,0.13)';
+  ctx.fillStyle = 'rgba(206,208,206,0.08)';
   const sp = 40, ox = -((camX * 0.4) % sp);
   for (let x = ox; x < W + sp; x += sp)
     for (let y = 20; y < H; y += sp) {
@@ -703,26 +1662,76 @@ function drawBackground(time) {
     }
 }
 
-function drawScene(s) {
+function drawScene(s, time = 0) {
   const ox = s.off - camX;
   if (ox > W || ox + W < 0) return;
   const d = s.data;
   ctx.save();
   ctx.translate(ox, 0);
 
-  for (const r of d.regions) {
-    const y0 = r.y0 ?? 0, y1 = r.y1 ?? H, col = r.color || '#8b7fd1';
-    ctx.globalAlpha = 0.2; ctx.fillStyle = col;
-    ctx.fillRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
-    ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2;
-    ctx.strokeRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
-    if (r.label) {
-      ctx.fillStyle = col; ctx.font = '600 20px system-ui, sans-serif'; ctx.textAlign = 'right';
-      ctx.fillText(r.label, r.x1 - 10, H - y1 + 28);
+  if (!d.has_mag) {
+    for (const r of d.regions) {
+      const y0 = r.y0 ?? 0, y1 = r.y1 ?? H, col = r.color || '#8b7fd1';
+      ctx.globalAlpha = 0.2; ctx.fillStyle = col;
+      ctx.fillRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
+      ctx.globalAlpha = 1; ctx.strokeStyle = col; ctx.lineWidth = 2;
+      ctx.strokeRect(r.x0, H - y1, r.x1 - r.x0, y1 - y0);
+      if (r.label) {
+        ctx.fillStyle = col; ctx.font = '600 20px system-ui, sans-serif'; ctx.textAlign = 'right';
+        ctx.fillText(r.label, r.x1 - 10, H - y1 + 28);
+      }
     }
   }
 
-  for (const p of d.pipes) drawPipe(p);
+  if (d.has_qd && d.qd) {
+    const isCurrent = (s === current);
+    const r = isCurrent ? qdR : d.qd.r_nm;
+    const col = isCurrent ? qdColor : d.qd.color;
+    const qr = qdVisualRadius(r, d.qd.r_min, d.qd.r_max);
+    const cx = d.qd.x, cy = H - d.qd.y;
+    const pulse = 1 + 0.05 * Math.sin(time * 3);
+    ctx.save();
+
+    // Soft radial aura glow behind the quantum dot
+    const auraR = qr * 2.1 * pulse;
+    const glow = ctx.createRadialGradient(cx, cy, qr * 0.6, cx, cy, auraR);
+    glow.addColorStop(0, col);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle concentric aura rings
+    const rings = [
+      { mult: 1.28, alpha: 0.28, width: 2 },
+      { mult: 1.58, alpha: 0.14, width: 1.5 },
+      { mult: 1.90, alpha: 0.06, width: 1 },
+    ];
+    ctx.strokeStyle = col;
+    for (const ring of rings) {
+      ctx.globalAlpha = ring.alpha;
+      ctx.lineWidth = ring.width;
+      ctx.beginPath();
+      ctx.arc(cx, cy, qr * ring.mult * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Core quantum dot circle
+    ctx.beginPath();
+    ctx.arc(cx, cy, qr, 0, Math.PI * 2);
+    ctx.globalAlpha = 0.35;
+    ctx.fillStyle = col;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  for (const p of d.pipes) drawPipe(p, d);
 
   for (const m of d.markers) {
     ctx.fillStyle = '#ffffff';
@@ -735,18 +1744,99 @@ function drawScene(s) {
   ctx.restore();
 }
 
-function drawPipe(p) {
+function drawPipe(p, d) {
   const w = p.width || PIPE_W, hw = w / 2;
   const lo = p.gap_y - p.gap / 2, hi = p.gap_y + p.gap / 2;
-  pipeRect(p.x - hw, H - lo, w, lo, 'top');   // bottom pipe, cap on its top
-  pipeRect(p.x - hw, 0, w, H - hi, 'bottom'); // top pipe, cap on its bottom
+
+  if (d && d.has_mag && p.mag != null) {
+    // Up (+1): both pipes and field lines = blue
+    // Down (-1): both pipes and field lines = red
+    const color = p.mag === 1 ? '#2f7bff' : '#e53935';
+
+    pipeRect(p.x - hw, H - lo, w, lo, 'top', color);
+    pipeRect(p.x - hw, 0, w, H - hi, 'bottom', color);
+    drawFieldLines(p.x, hw, H - hi, H - lo, p.mag, color);
+  } else if (d && d.has_qd && p.color) {
+    pipeRect(p.x - hw, H - lo, w, lo, 'top', p.color);
+    pipeRect(p.x - hw, 0, w, H - hi, 'bottom', p.color);
+    // Level 1-style semi-transparent field inside the gap
+    ctx.save();
+    ctx.globalAlpha = 0.2;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x - hw, H - hi, w, hi - lo);
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = p.color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(p.x - hw, H - hi, w, hi - lo);
+    ctx.restore();
+  } else {
+    pipeRect(p.x - hw, H - lo, w, lo, 'top');   // bottom pipe, cap on its top
+    pipeRect(p.x - hw, 0, w, H - hi, 'bottom'); // top pipe, cap on its bottom
+  }
 }
 
-function pipeRect(x, y, w, h, capSide) {
+function drawFieldLines(cx, hw, yTop, yBottom, mag, color) {
+  const n = MAG_FIELD_LINES;
+  const xStart = cx - hw + 6;
+  const xEnd = cx + hw - 6;
+  const dir = mag === 1 ? -1 : 1;   // -1 = up, +1 = down (canvas coords)
+  const yMid = (yTop + yBottom) / 2;
+
+  ctx.save();
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 2;
+  ctx.globalAlpha = 0.85;
+
+  for (let i = 0; i < n; i++) {
+    const x = n === 1 ? cx : xStart + (xEnd - xStart) * (i / (n - 1));
+    ctx.beginPath();
+    ctx.moveTo(x, yTop);
+    ctx.lineTo(x, yBottom);
+    ctx.stroke();
+
+    const a = 5;
+    ctx.beginPath();
+    ctx.moveTo(x - a, yMid - dir * a);
+    ctx.lineTo(x, yMid + dir * a);
+    ctx.lineTo(x + a, yMid - dir * a);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function pipeRect(x, y, w, h, capSide, baseColor = null) {
   if (h <= 0) return;
   const g = ctx.createLinearGradient(x, 0, x + w, 0);
-  g.addColorStop(0, '#2c9c4a'); g.addColorStop(0.45, '#7be08f'); g.addColorStop(1, '#1f7a38');
-  ctx.fillStyle = g; ctx.strokeStyle = '#0d3b1b'; ctx.lineWidth = 2;
+  if (baseColor === '#2f7bff') {
+    g.addColorStop(0, '#1e4fa3'); g.addColorStop(0.45, '#5da0ff'); g.addColorStop(1, '#163b7a');
+    ctx.strokeStyle = '#0c2147';
+  } else if (baseColor === '#e53935') {
+    g.addColorStop(0, '#9e211e'); g.addColorStop(0.45, '#ff726f'); g.addColorStop(1, '#781816');
+    ctx.strokeStyle = '#470c0b';
+  } else if (baseColor) {
+    const shade = (hex, f) => {
+      const n = parseInt(hex.slice(1), 16);
+      const r = Math.round(((n >> 16) & 255) * f);
+      const gr = Math.round(((n >> 8) & 255) * f);
+      const b = Math.round((n & 255) * f);
+      return `rgb(${Math.min(255, r)},${Math.min(255, gr)},${Math.min(255, b)})`;
+    };
+    const tint = (hex, amt) => {
+      const n = parseInt(hex.slice(1), 16);
+      const r = Math.round(((n >> 16) & 255) + (255 - ((n >> 16) & 255)) * amt);
+      const gr = Math.round(((n >> 8) & 255) + (255 - ((n >> 8) & 255)) * amt);
+      const b = Math.round((n & 255) + (255 - (n & 255)) * amt);
+      return `rgb(${Math.min(255, r)},${Math.min(255, gr)},${Math.min(255, b)})`;
+    };
+    g.addColorStop(0, shade(baseColor, 0.65));
+    g.addColorStop(0.45, tint(baseColor, 0.35));
+    g.addColorStop(1, shade(baseColor, 0.45));
+    ctx.strokeStyle = shade(baseColor, 0.28);
+  } else {
+    g.addColorStop(0, '#2c9c4a'); g.addColorStop(0.45, '#7be08f'); g.addColorStop(1, '#1f7a38');
+    ctx.strokeStyle = '#0d3b1b';
+  }
+  ctx.fillStyle = g; ctx.lineWidth = 2;
   ctx.fillRect(x, y, w, h); ctx.strokeRect(x, y, w, h);
   const capH = Math.min(22, h), cx = x - 5, cw = w + 10;
   const cy = capSide === 'top' ? y : y + h - capH;
@@ -756,7 +1846,7 @@ function pipeRect(x, y, w, h, capSide) {
 function drawPreview() {
   const c = current.data.choice;
   const x = bird.x - camX, y = H - bird.y;
-  const v = parseFloat(ui.slider.value);
+  const v = current.data.has_mag ? currentAngle : parseFloat(ui.slider.value);
   if (c.preview === 'angle') {
     const a = v * Math.PI / 180, L = 110;
     const ex = x + Math.cos(a) * L, ey = y - Math.sin(a) * L;
@@ -776,21 +1866,257 @@ function drawPreview() {
 
 function drawPath(pts, s) {
   const ox = s.off - camX;
-  ctx.strokeStyle = 'rgba(255,90,90,0.8)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = debugCheck && debugCheck.ok ? 'rgba(80,230,120,0.9)' : 'rgba(255,90,90,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([4, 4]);
   ctx.beginPath();
   pts.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, H - y) : ctx.moveTo(ox + x, H - y)));
   ctx.stroke(); ctx.setLineDash([]);
 }
 
-function drawBird(x, y, angle, flap) {
+// debug: the normal where the path enters the first region, with the angles
+// before (θ₁) and after (θ₂) the surface, measured from the normal
+function drawAngles(pts, s, showTheta2 = true) {
+  const reg = s.data.regions[0];
+  if (!reg || pts.length < 2) return;
+  const xs = reg.x0;
+  // find the point where the path reaches the surface x = x0
+  let k = -1;
+  for (let i = 1; i < pts.length; i++) {
+    if ((pts[i - 1][0] - xs) * (pts[i][0] - xs) <= 0 && pts[i][0] !== pts[i - 1][0]) { k = i; break; }
+  }
+  if (k < 0) return;
+  const [ax, ay] = pts[k - 1], [bx, by] = pts[k];
+  const t = (xs - ax) / (bx - ax);
+  const px = xs, py = ay + (by - ay) * t;
+  const a1 = Math.atan2(by - ay, bx - ax);              // direction before the surface
+  let a2 = a1;                                           // direction after it
+  if (Math.abs(bx - xs) < 1e-6 && k + 1 < pts.length) {
+    const [cx, cy] = pts[k + 1];
+    if (cx !== bx || cy !== by) a2 = Math.atan2(cy - by, cx - bx);
+  }
+  const ox = s.off - camX, X = ox + px, Y = H - py;
+  // the normal (horizontal, since the surface is vertical)
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1.5; ctx.setLineDash([6, 5]);
+  ctx.beginPath(); ctx.moveTo(X - 150, Y); ctx.lineTo(X + (showTheta2 ? 150 : 0), Y); ctx.stroke();   // in play the normal stops at the medium
+  ctx.setLineDash([]);
+  const R = 70;
+  const arc = (from, delta, col) => {
+    ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.beginPath();
+    for (let i = 0; i <= 30; i++) {
+      const a = from + delta * i / 30;
+      const x = X + R * Math.cos(a), y = Y - R * Math.sin(a);
+      i ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+  };
+  const label = (text, x, y, align, col) => {
+    ctx.font = '600 18px system-ui, sans-serif'; ctx.textBaseline = 'middle'; ctx.textAlign = align;
+    const w = ctx.measureText(text).width, x0 = align === 'right' ? x - w : x;
+    ctx.fillStyle = 'rgba(7,11,24,0.85)';
+    ctx.fillRect(x0 - 6, y - 13, w + 12, 26);
+    ctx.fillStyle = col; ctx.fillText(text, x, y);
+  };
+  const deg = a => `${(a * 180 / Math.PI).toFixed(1).replace('-', '−')}°`;
+  const side = a => (Math.sin(a) >= 0 ? -1 : 1);   // label above (-1) or below (+1) the normal, next to its arc
+  // θ₁: between the normal (pointing back, to the left) and the incoming ray
+  arc(Math.PI, a1, '#ffcc33');
+  label(`θ₁ = ${deg(a1)}`, X - R - 10, Y + side(Math.PI + a1) * 22, 'right', '#ffcc33');
+  // θ₂: between the normal (pointing forward) and the ray after the surface
+  if (showTheta2) {
+    arc(0, a2, '#5fe0c0');
+    label(`θ₂ = ${deg(a2)}`, X + R + 10, Y + side(a2) * 22, 'left', '#5fe0c0');
+  }
+  ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(X, Y, 4, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// normal play: the path up to the medium, an optional short piece inside it
+// (hint_inside, in game units) and theta1 (hint_theta1). Both are set per level in Python.
+function drawHint(pts, s) {
+  const d = s.data, reg = d.regions[0];
+  if (!reg || pts.length < 2) return;
+  const xs = reg.x0;
+  let k = -1;
+  for (let i = 1; i < pts.length; i++) {
+    if ((pts[i - 1][0] - xs) * (pts[i][0] - xs) <= 0 && pts[i][0] !== pts[i - 1][0]) { k = i; break; }
+  }
+  if (k < 0) return;
+  const [ax, ay] = pts[k - 1], [bx, by] = pts[k];
+  const t = (xs - ax) / (bx - ax), py = ay + (by - ay) * t;
+  const ox = s.off - camX;
+  const line = (list) => {
+    ctx.beginPath();
+    list.forEach(([x, y], i) => (i ? ctx.lineTo(ox + x, H - y) : ctx.moveTo(ox + x, H - y)));
+    ctx.stroke();
+  };
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,204,51,0.7)'; ctx.lineWidth = 2; ctx.setLineDash([5, 5]);
+  line([...pts.slice(0, k), [xs, py]]);                 // straight flight up to the medium
+  let left = d.hint_inside || 0;                         // a short piece inside the medium
+  if (left > 0) {
+    const inside = [[xs, py]];
+    let prev = [xs, py];
+    for (let i = k; i < pts.length && left > 0; i++) {
+      const [x, y] = pts[i], L = Math.hypot(x - prev[0], y - prev[1]);
+      if (L === 0) continue;
+      if (L >= left) { const f = left / L; inside.push([prev[0] + (x - prev[0]) * f, prev[1] + (y - prev[1]) * f]); left = 0; }
+      else { inside.push([x, y]); left -= L; prev = [x, y]; }
+    }
+    ctx.strokeStyle = 'rgba(95,224,192,0.85)';
+    line(inside);
+  }
+  ctx.restore();
+  if (d.hint_theta1) drawAngles(pts, s, false);
+}
+
+// debug: verdict for the current choice, and where the bird would hit
+function drawCheck(s) {
+  if (!debugCheck) return;
+  const ok = debugCheck.ok;
+  const text = ok ? '✓ WILL PASS' : `✗ WILL HIT: ${debugCheck.reason}`;
+  ctx.save();
+  ctx.font = '700 18px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+  const w = ctx.measureText(text).width;
+  ctx.fillStyle = 'rgba(7,11,24,0.85)'; ctx.fillRect(14, 18, w + 20, 32);
+  ctx.fillStyle = ok ? '#50e678' : '#ff5a5a'; ctx.fillText(text, 24, 34);
+  if (!ok) {                                   // red cross and the bird's outline at the hit point
+    const X = s.off - camX + debugCheck.x, Y = H - debugCheck.y;
+    ctx.strokeStyle = '#ff5a5a'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(X, Y, BIRD_R, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(X - 8, Y - 8); ctx.lineTo(X + 8, Y + 8);
+    ctx.moveTo(X + 8, Y - 8); ctx.lineTo(X - 8, Y + 8); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function tintHex(hex, amt = 0.6) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) + (255 - ((n >> 16) & 255)) * amt);
+  const g = Math.round(((n >> 8) & 255) + (255 - ((n >> 8) & 255)) * amt);
+  const b = Math.round((n & 255) + (255 - (n & 255)) * amt);
+  return `rgb(${Math.min(255, r)},${Math.min(255, g)},${Math.min(255, b)})`;
+}
+
+function lerpHex(hexA, hexB, t) {
+  const a = parseInt(hexA.slice(1), 16);
+  const b = parseInt(hexB.slice(1), 16);
+  const r = Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * t);
+  const g = Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t);
+  const bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * t);
+  return `#${((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1)}`;
+}
+
+function getTempBirdColor(tNorm) {
+  // 0.0 (cold) = icy blue (#4fc3f7), 0.5 (mid) = normal yellow (#ffcc33), 1.0 (hot) = orange-red (#e53935)
+  if (tNorm <= 0.5) {
+    return lerpHex('#4fc3f7', '#ffcc33', tNorm / 0.5);
+  }
+  return lerpHex('#ffcc33', '#e53935', (tNorm - 0.5) / 0.5);
+}
+
+function drawBirdTempEffects(x, y, tNorm, time) {
+  ctx.save();
+
+  // Cold: gradual frost aura, icy rim & tiny crystal glints below midpoint (tNorm < 0.5)
+  if (tNorm < 0.5) {
+    const cold = (0.5 - tNorm) / 0.5; // 0..1
+    // Soft icy radial aura
+    const aura = ctx.createRadialGradient(x, y, 8, x, y, 28 + cold * 10);
+    aura.addColorStop(0, `rgba(179, 229, 252, ${0.18 * cold})`);
+    aura.addColorStop(1, 'rgba(79, 195, 247, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x, y, 28 + cold * 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle frosted rim around bird body
+    ctx.strokeStyle = `rgba(225, 245, 254, ${0.75 * cold})`;
+    ctx.lineWidth = 1.5 + cold * 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 18, 14, -bird.angle, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Tiny sparkling ice crystals / frost flakes
+    const count = Math.ceil(cold * 5);
+    const anchors = [
+      { dx: -16, dy: -11, p: 0.0 },
+      { dx: 12,  dy: -14, p: 1.7 },
+      { dx: -19, dy: 8,   p: 3.1 },
+      { dx: 6,   dy: 15,  p: 4.4 },
+      { dx: -2,  dy: -17, p: 5.2 },
+    ];
+    for (let i = 0; i < count; i++) {
+      const a = anchors[i];
+      const twinkle = 0.55 + 0.45 * Math.sin(time * 4.5 + a.p);
+      const cx = x + a.dx;
+      const cy = y + a.dy;
+      const r = (2.5 + cold * 2.5) * twinkle;
+      ctx.strokeStyle = `rgba(225, 245, 254, ${0.9 * cold * twinkle})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+      ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+      const dr = r * 0.65;
+      ctx.moveTo(cx - dr, cy - dr); ctx.lineTo(cx + dr, cy + dr);
+      ctx.moveTo(cx - dr, cy + dr); ctx.lineTo(cx + dr, cy - dr);
+      ctx.stroke();
+    }
+  }
+
+  // Hot: warm orange-red glow & animated sweat drops above midpoint (tNorm > 0.5)
+  if (tNorm > 0.5) {
+    const hot = (tNorm - 0.5) / 0.5; // 0..1
+
+    // Warm heat glow at higher temperatures
+    const glow = ctx.createRadialGradient(x, y, 8, x, y, 26 + hot * 14);
+    glow.addColorStop(0, `rgba(255, 112, 67, ${0.28 * hot})`);
+    glow.addColorStop(1, 'rgba(229, 57, 53, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, 26 + hot * 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Animated sweat drops popping off near the bird's forehead
+    const numDrops = hot > 0.55 ? 2 : 1;
+    const speed = 1.1 + hot * 1.3;
+    for (let i = 0; i < numDrops; i++) {
+      const phase = ((time * speed) + i * 0.52) % 1;
+      const dropAlpha = Math.sin(phase * Math.PI) * Math.min(1, hot * 1.3);
+      const dx = (i === 0 ? -10 : 4) - phase * (i === 0 ? 10 : 6);
+      const dy = -12 - Math.sin(phase * Math.PI) * 5 + phase * phase * 18;
+      const s = 2.6 + hot * 2.2;
+      const px = x + dx;
+      const py = y + dy;
+
+      ctx.save();
+      ctx.globalAlpha = dropAlpha;
+      ctx.fillStyle = '#81d4fa';
+      ctx.strokeStyle = 'rgba(2, 136, 209, 0.85)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, py - s * 1.25);
+      ctx.quadraticCurveTo(px + s, py, px, py + s * 0.85);
+      ctx.quadraticCurveTo(px - s, py, px, py - s * 1.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  ctx.restore();
+}
+
+function drawBird(x, y, angle, flap, bodyColor = '#ffcc33') {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-angle);
-  ctx.lineWidth = 2; ctx.strokeStyle = '#6b4700';
-  ctx.fillStyle = '#ffcc33';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = bodyColor === '#ffcc33' ? '#6b4700' : (bodyColor === '#FFFFFF' ? '#4a5568' : 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = bodyColor;
   ctx.beginPath(); ctx.ellipse(0, 0, 17, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   const wy = Math.sin(flap) * 5;
-  ctx.fillStyle = '#fff1bf';
+  ctx.fillStyle = bodyColor === '#ffcc33' ? '#fff1bf' : tintHex(bodyColor, 0.55);
   ctx.beginPath(); ctx.ellipse(-5, 2 + wy * 0.6, 8, 5, -0.3 + wy * 0.06, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.arc(7, -5, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -798,6 +2124,90 @@ function drawBird(x, y, angle, flap) {
   ctx.beginPath(); ctx.arc(8.5, -5, 2, 0, Math.PI * 2); ctx.fill();
   ctx.fillStyle = '#ff7a1a';
   ctx.beginPath(); ctx.moveTo(14, -1); ctx.lineTo(24, 2); ctx.lineTo(14, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.restore();
+}
+
+function drawMagArrow(cx, cy, mag, color) {
+  const { shaftLength, shaftWidth, triSide, alpha } = MAG_ARROW;
+  const triH = triSide * Math.sqrt(3) / 2;   // equilateral triangle height
+  const dir = mag === 1 ? -1 : 1;            // canvas y points down: -1 = up, +1 = down
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = color;
+
+  // Shaft centered on the bird, extending in `dir`
+  const halfW = shaftWidth / 2;
+  const yEnd = dir * shaftLength;
+  ctx.fillRect(-halfW, Math.min(0, yEnd), shaftWidth, shaftLength);
+
+  // Equilateral triangle touching the end of the shaft
+  ctx.beginPath();
+  ctx.moveTo(-triSide / 2, yEnd);
+  ctx.lineTo(triSide / 2, yEnd);
+  ctx.lineTo(0, yEnd + dir * triH);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.restore();
+}
+
+function drawTempBar(temp, tMin, tMax) {
+  const { x, y, width, height, ticks } = TEMP_BAR;
+  const r = height / 2;
+  const innerX = x + r;
+  const innerW = Math.max(1, width - r * 2);
+  const span = Math.max(1e-6, tMax - tMin);
+  const tNorm = Math.max(0, Math.min(1, (temp - tMin) / span));
+  const thumbX = innerX + tNorm * innerW;
+
+  // Rounded pill path helper
+  const roundRect = (rx, ry, rw, rh, rad) => {
+    const cr = Math.min(rad, rw / 2, rh / 2);
+    ctx.beginPath();
+    ctx.moveTo(rx + cr, ry);
+    ctx.lineTo(rx + rw - cr, ry);
+    ctx.quadraticCurveTo(rx + rw, ry, rx + rw, ry + cr);
+    ctx.lineTo(rx + rw, ry + rh - cr);
+    ctx.quadraticCurveTo(rx + rw, ry + rh, rx + rw - cr, ry + rh);
+    ctx.lineTo(rx + cr, ry + rh);
+    ctx.quadraticCurveTo(rx, ry + rh, rx, ry + rh - cr);
+    ctx.lineTo(rx, ry + cr);
+    ctx.quadraticCurveTo(rx, ry, rx + cr, ry);
+    ctx.closePath();
+  };
+
+  ctx.save();
+
+  // Horizontal icy blue -> warm yellow -> hot red gradient track
+  const grad = ctx.createLinearGradient(x, 0, x + width, 0);
+  grad.addColorStop(0, '#4fc3f7');
+  grad.addColorStop(0.5, '#ffd54f');
+  grad.addColorStop(1, '#e53935');
+  roundRect(x, y, width, height, r);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.strokeStyle = '#2a303a';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  // Scale factor based on the original default height of 14
+  const scale = height / 14;
+
+  // Crisp vertical marker line + dark outline (no numbers)
+  const over = 4 * scale;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(thumbX, y - over);
+  ctx.lineTo(thumbX, y + height + over);
+  ctx.strokeStyle = '#04080F';
+  ctx.lineWidth = Math.max(4, 4.5 * scale);
+  ctx.stroke();
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = Math.max(2, 2.2 * scale);
+  ctx.stroke();
+
   ctx.restore();
 }
 
@@ -811,10 +2221,10 @@ function drawCrash(time) {
 // =========================================================================
 //  UI helpers
 // =========================================================================
+
 function showSceneText(d) {
-  ui.banner.textContent = d.title;
+  ui.banner.textContent = d.banner;
   ui.info.textContent = d.info;
-  renderMath(ui.banner);
   renderMath(ui.info);
 }
 
@@ -840,34 +2250,54 @@ function updateValue() {
 }
 
 function updateDebugPath() {
-  debugPath = (DEBUG && state === 'choose') ? computePath(current, parseFloat(ui.slider.value)) : null;
+  const d = (state === 'choose' && current) ? current.data : null;
+  const wantHint = d && (d.hint_theta1 || d.hint_inside > 0);
+  debugPath = (d && (debugOn || wantHint)) ? computePath(current, parseFloat(ui.slider.value)) : null;
+  debugCheck = (debugOn && debugPath) ? predictFlight(debugPath, current.data) : null;
 }
 
-function nudge(dir) {
-  const s = ui.slider, step = parseFloat(s.step) || 1;
-  s.value = Math.min(parseFloat(s.max), Math.max(parseFloat(s.min), parseFloat(s.value) + dir * step));
-  updateValue(); updateDebugPath();
+// debug: run the same collision test as the real flight, without flying
+function predictFlight(raw, d) {
+  const pts = buildFlight(raw, d);
+  for (const [x, y] of pts) {
+    if (x >= W) return { ok: true };
+    const hit = collide(x, y, d);
+    if (hit) return { ok: false, reason: hit, x, y };
+  }
+  const [x, y] = pts[pts.length - 1];
+  return { ok: false, reason: 'The bird never reached the exit', x, y };
 }
 
 function updateScore() { ui.score.textContent = score; ui.best.textContent = best; }
 
 function showOverlay(title, text, btn, pre = '') {
+  closeSettings();
   ui.oTitle.textContent = title;
   ui.oText.textContent = text;
   ui.oPre.textContent = pre; ui.oPre.hidden = !pre;
   ui.oBtn.textContent = btn || ''; ui.oBtn.hidden = !btn;
+  ui.oMenu.hidden = true;
+  ui.menu.hidden = true;
   ui.overlay.hidden = false;
 }
 function hideOverlay() { ui.overlay.hidden = true; }
 
 function showError(title, msg) {
   state = 'error';
+  ui.menuBtn.hidden = true;
   ui.controls.classList.add('disabled');
   showOverlay('Something went wrong', title, 'Reload', msg);
 }
 
-function loadBest() { try { return parseInt(localStorage.getItem('nanoFlappyBest') || '0', 10) || 0; } catch { return 0; } }
-function saveBest(v) { try { localStorage.setItem('nanoFlappyBest', String(v)); } catch { /* ignore */ } }
+// one best score per choice; random carries over the best from the previous version
+const bestKey = m => 'nanoFlappyBest_' + (m === 'random' ? 'random' : m + 1);
+function loadBest(m) {
+  try {
+    const v = localStorage.getItem(bestKey(m)) ?? (m === 'random' ? localStorage.getItem('nanoFlappyBest') : null);
+    return parseInt(v || '0', 10) || 0;
+  } catch { return 0; }
+}
+function saveBest(m, v) { try { localStorage.setItem(bestKey(m), String(v)); } catch { /* ignore */ } }
 
 const lerp = (a, b, t) => a + (b - a) * t;
 const ease = t => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
@@ -877,21 +2307,37 @@ const fmt = v => (Math.abs(v) >= 100 || Number.isInteger(v) ? String(Math.round(
 //  Input
 // =========================================================================
 function primaryAction() {
-  if (state === 'menu') startGame();
-  else if (state === 'dead' && performance.now() - deadAt > 600) startGame();
+  if (state === 'dead' && performance.now() - deadAt > 600) startGame();
   else if (state === 'choose') launch();
 }
 
 addEventListener('keydown', e => {
-  if (e.target === ui.editor) return;
+  if (e.target === ui.editor || state === 'menu') return;
+  if (e.target.closest && e.target.closest('button, input[type=checkbox], input[type=number]')) return;   // let them work normally
   if (e.code === 'Space' || e.code === 'Enter') {
     e.preventDefault();
     if (state === 'error') return;
     primaryAction();
-  } else if (state === 'choose' && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.code)) {
-    e.preventDefault();
-    nudge(e.code === 'ArrowRight' || e.code === 'ArrowUp' ? 1 : -1);
+  } else if (state === 'choose' && current && (e.code === 'ArrowUp' || e.code === 'ArrowDown')) {
+    const d = current.data;
+    const isLevel2 = Boolean(d.has_mag);
+    const isLevel3Inside = Boolean(d.has_qd && d.qd && qdState === 'inside');
+    if (isLevel2 || isLevel3Inside) {
+      e.preventDefault();
+      if (e.code === 'ArrowUp') keysHeld.up = true;
+      else keysHeld.down = true;
+    }
   }
+});
+
+addEventListener('keyup', e => {
+  if (e.code === 'ArrowUp') keysHeld.up = false;
+  else if (e.code === 'ArrowDown') keysHeld.down = false;
+});
+
+addEventListener('blur', () => {
+  keysHeld.up = false;
+  keysHeld.down = false;
 });
 
 ui.slider.addEventListener('input', () => { updateValue(); updateDebugPath(); });
@@ -900,7 +2346,55 @@ ui.oBtn.addEventListener('click', e => {
   e.currentTarget.blur();
   if (state === 'error') location.reload(); else primaryAction();
 });
-canvas.addEventListener('click', () => { if (state === 'menu' || state === 'dead') primaryAction(); });
+// mouse aiming: the bird points at the mouse, a click launches it
+canvas.addEventListener('pointermove', aimAtPointer);
+canvas.addEventListener('click', e => {
+  if (state === 'choose') { aimAtPointer(e); launch(); }
+  else if (state === 'dead') primaryAction();
+});
+
+function aimAtPointer(e) {
+  if (state !== 'choose' || !current) return;
+  const c = current.data.choice;
+  if (c.preview !== 'angle') return;                // only levels where the choice is an angle
+  const r = canvas.getBoundingClientRect();
+  const mx = camX + (e.clientX - r.left) / r.width * W;  // mouse in game units (y up)
+  const my = H - (e.clientY - r.top) / r.height * H;
+  const dx = mx - bird.x, dy = my - bird.y;
+  if (dx <= 0) return;                               // ignore the mouse behind the bird
+  const step = parseFloat(c.step) || 1;
+  let a = Math.round((Math.atan2(dy, dx) * 180 / Math.PI) / step) * step;
+  a = Math.min(c.max, Math.max(c.min, a));          // stay inside the level's allowed range
+  if (current.data.has_mag) {
+    targetAngle = a;
+  } else if (parseFloat(ui.slider.value) !== a) {
+    ui.slider.value = a; updateValue(); updateDebugPath();
+  }
+}
+
+canvas.addEventListener('wheel', e => {
+  if (state !== 'choose' || !current) return;
+  const d = current.data;
+  if (d.has_mag) {
+    e.preventDefault();
+    const step = d.temp_step ?? 0.5;
+    const delta = Math.sign(-e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 40));
+    currentTemp = Math.min(d.temp_max ?? 100, Math.max(d.temp_min ?? 0, Math.round((currentTemp + delta * step) * 10) / 10));
+    if (pyFns && pyFns.lifetime) currentTau = pyFns.lifetime(currentTemp);
+  } else if (d.has_qd && d.qd && qdState === 'inside') {
+    e.preventDefault();
+    const step = d.qd.r_step ?? 0.05;
+    const delta = Math.sign(-e.deltaY) * Math.min(3, Math.max(1, Math.abs(e.deltaY) / 40));
+    qdR = Math.max(d.qd.r_min, Math.min(d.qd.r_max, Math.round((qdR + delta * step) * 100) / 100));
+    if (pyFns && pyFns.qdInfo) {
+      const info = JSON.parse(pyFns.qdInfo(qdR));
+      qdWl = info.wl;
+      qdColor = info.color;
+      birdWl = qdWl;
+      birdColor = qdColor;
+    }
+  }
+}, { passive: false });
 ui.showCode.addEventListener('click', () => {
   const open = ui.codeBox.hidden;
   ui.codeBox.hidden = !open;
@@ -917,6 +2411,419 @@ ui.editor.addEventListener('keydown', e => {
   } else if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
     e.preventDefault(); applyCode();
   }
+});
+
+// =========================================================================
+//  Settings modal
+// =========================================================================
+function openSettings(m) {
+  ui.settingsTitle.textContent = m === 'random' ? 'Random / Endless Settings' : `Level ${m + 1} Settings`;
+  ui.settingsBody.textContent = '';
+
+  const makeSection = (title) => {
+    const sec = document.createElement('div');
+    sec.className = 'settings-section';
+    const h = document.createElement('div');
+    h.className = 'settings-section-title';
+    h.textContent = title;
+    sec.append(h);
+    return sec;
+  };
+
+  if (m === 0) {
+    const sec1 = makeSection('Level 1');
+    const debugLabel = document.createElement('label');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = debugTicked;
+    box.addEventListener('change', () => { debugTicked = box.checked; box.blur(); });
+    debugLabel.append(box, 'debug');
+    sec1.append(debugLabel);
+
+    const hintLabel = document.createElement('label');
+    const hintInput = document.createElement('input');
+    hintInput.type = 'number';
+    hintInput.min = '0';
+    hintInput.step = '1';
+    hintInput.value = hintInsideSettings[0];
+    hintInput.addEventListener('input', () => {
+      const val = parseFloat(hintInput.value);
+      hintInsideSettings[0] = Number.isFinite(val) ? Math.max(0, val) : 0;
+    });
+    hintLabel.append('hint_inside:', hintInput);
+    sec1.append(hintLabel);
+
+    const nr0 = getNuRangeConfig(0);
+    const nuMinLabel = document.createElement('label');
+    const nuMinInput = document.createElement('input');
+    nuMinInput.type = 'number';
+    nuMinInput.step = '0.01';
+    nuMinInput.value = nr0.min;
+    nuMinInput.addEventListener('input', () => {
+      const val = parseFloat(nuMinInput.value);
+      if (Number.isFinite(val)) {
+        const cur = getNuRangeConfig(0);
+        nuRangeSettings[0] = { ...cur, min: Math.min(val, cur.max) };
+      }
+    });
+    nuMinLabel.append('ν min:', nuMinInput);
+    sec1.append(nuMinLabel);
+
+    const nuMaxLabel = document.createElement('label');
+    const nuMaxInput = document.createElement('input');
+    nuMaxInput.type = 'number';
+    nuMaxInput.step = '0.01';
+    nuMaxInput.value = nr0.max;
+    nuMaxInput.addEventListener('input', () => {
+      const val = parseFloat(nuMaxInput.value);
+      if (Number.isFinite(val)) {
+        const cur = getNuRangeConfig(0);
+        nuRangeSettings[0] = { ...cur, max: Math.max(val, cur.min) };
+      }
+    });
+    nuMaxLabel.append('ν max:', nuMaxInput);
+    sec1.append(nuMaxLabel);
+
+    ui.settingsBody.append(sec1);
+  }
+
+  const buildLevel2PipeControls = (container, key) => {
+    const spd = getPipeSpeedConfig(key);
+
+    const pipeMoveLabel = document.createElement('label');
+    const pipeMoveBox = document.createElement('input');
+    pipeMoveBox.type = 'checkbox';
+    pipeMoveBox.checked = pipeMoveSettings[key];
+    pipeMoveLabel.append(pipeMoveBox, 'Moving pipe');
+
+    const initLabel = document.createElement('label');
+    const initInput = document.createElement('input');
+    initInput.type = 'number';
+    initInput.min = '0';
+    initInput.step = '0.01';
+    initInput.value = spd.init;
+    initInput.addEventListener('input', () => {
+      const val = parseFloat(initInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        pipeSpeedSettings[key] = { ...getPipeSpeedConfig(key), init: val };
+      }
+    });
+    initLabel.append('Initial speed (rad/s):', initInput);
+
+    const incLabel = document.createElement('label');
+    const incInput = document.createElement('input');
+    incInput.type = 'number';
+    incInput.min = '0';
+    incInput.step = '0.001';
+    incInput.value = spd.inc;
+    incInput.addEventListener('input', () => {
+      const val = parseFloat(incInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        pipeSpeedSettings[key] = { ...getPipeSpeedConfig(key), inc: val };
+      }
+    });
+    incLabel.append('Increase per point:', incInput);
+
+    const maxLabel = document.createElement('label');
+    const maxInput = document.createElement('input');
+    maxInput.type = 'number';
+    maxInput.min = '0';
+    maxInput.step = '0.01';
+    maxInput.value = spd.max;
+    maxInput.addEventListener('input', () => {
+      const val = parseFloat(maxInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        pipeSpeedSettings[key] = { ...getPipeSpeedConfig(key), max: val };
+      }
+    });
+    maxLabel.append('Max speed (rad/s):', maxInput);
+
+    const syncDisabled = () => {
+      const off = !pipeMoveBox.checked;
+      initInput.disabled = off;
+      incInput.disabled = off;
+      maxInput.disabled = off;
+      initLabel.style.opacity = off ? '0.45' : '1';
+      incLabel.style.opacity = off ? '0.45' : '1';
+      maxLabel.style.opacity = off ? '0.45' : '1';
+    };
+    pipeMoveBox.addEventListener('change', () => {
+      pipeMoveSettings[key] = pipeMoveBox.checked;
+      syncDisabled();
+      pipeMoveBox.blur();
+    });
+    syncDisabled();
+
+    const tr = getTempRangeConfig(key);
+    const tMinLabel = document.createElement('label');
+    const tMinInput = document.createElement('input');
+    tMinInput.type = 'number';
+    tMinInput.step = '1';
+    tMinInput.value = tr.min;
+    tMinInput.addEventListener('input', () => {
+      const val = parseFloat(tMinInput.value);
+      if (Number.isFinite(val)) {
+        const cur = getTempRangeConfig(key);
+        tempRangeSettings[key] = { ...cur, min: Math.min(val, cur.max) };
+      }
+    });
+    tMinLabel.append('T min (°C):', tMinInput);
+
+    const tMaxLabel = document.createElement('label');
+    const tMaxInput = document.createElement('input');
+    tMaxInput.type = 'number';
+    tMaxInput.step = '1';
+    tMaxInput.value = tr.max;
+    tMaxInput.addEventListener('input', () => {
+      const val = parseFloat(tMaxInput.value);
+      if (Number.isFinite(val)) {
+        const cur = getTempRangeConfig(key);
+        tempRangeSettings[key] = { ...cur, max: Math.max(val, cur.min) };
+      }
+    });
+    tMaxLabel.append('T max (°C):', tMaxInput);
+
+    container.append(pipeMoveLabel, initLabel, incLabel, maxLabel, tMinLabel, tMaxLabel);
+  };
+
+  const buildLevel3Controls = (container, key) => {
+    const spd = getL3SpeedConfig(key);
+
+    const moveLabel = document.createElement('label');
+    const moveBox = document.createElement('input');
+    moveBox.type = 'checkbox';
+    moveBox.checked = l3MoveSettings[key];
+    moveLabel.append(moveBox, 'Moving QD & pipe');
+
+    const initLabel = document.createElement('label');
+    const initInput = document.createElement('input');
+    initInput.type = 'number';
+    initInput.min = '0';
+    initInput.step = '0.01';
+    initInput.value = spd.init;
+    initInput.addEventListener('input', () => {
+      const val = parseFloat(initInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        l3SpeedSettings[key] = { ...getL3SpeedConfig(key), init: val };
+      }
+    });
+    initLabel.append('Initial speed (rad/s):', initInput);
+
+    const incLabel = document.createElement('label');
+    const incInput = document.createElement('input');
+    incInput.type = 'number';
+    incInput.min = '0';
+    incInput.step = '0.001';
+    incInput.value = spd.inc;
+    incInput.addEventListener('input', () => {
+      const val = parseFloat(incInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        l3SpeedSettings[key] = { ...getL3SpeedConfig(key), inc: val };
+      }
+    });
+    incLabel.append('Increase per point:', incInput);
+
+    const maxLabel = document.createElement('label');
+    const maxInput = document.createElement('input');
+    maxInput.type = 'number';
+    maxInput.min = '0';
+    maxInput.step = '0.01';
+    maxInput.value = spd.max;
+    maxInput.addEventListener('input', () => {
+      const val = parseFloat(maxInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        l3SpeedSettings[key] = { ...getL3SpeedConfig(key), max: val };
+      }
+    });
+    maxLabel.append('Max speed (rad/s):', maxInput);
+
+    const syncDisabled = () => {
+      const off = !moveBox.checked;
+      initInput.disabled = off;
+      incInput.disabled = off;
+      maxInput.disabled = off;
+      initLabel.style.opacity = off ? '0.45' : '1';
+      incLabel.style.opacity = off ? '0.45' : '1';
+      maxLabel.style.opacity = off ? '0.45' : '1';
+    };
+    moveBox.addEventListener('change', () => {
+      l3MoveSettings[key] = moveBox.checked;
+      syncDisabled();
+      moveBox.blur();
+    });
+    syncDisabled();
+
+    const stepLabel = document.createElement('label');
+    const stepInput = document.createElement('input');
+    stepInput.type = 'number';
+    stepInput.min = '0.01';
+    stepInput.max = '1';
+    stepInput.step = '0.01';
+    stepInput.value = getL3RStep(key);
+    stepInput.addEventListener('input', () => {
+      const val = parseFloat(stepInput.value);
+      if (Number.isFinite(val) && val > 0) {
+        l3RStepSettings[key] = val;
+      }
+    });
+    stepLabel.append('Scroll step (nm):', stepInput);
+
+    const deltaLabel = document.createElement('label');
+    const deltaInput = document.createElement('input');
+    deltaInput.type = 'number';
+    deltaInput.min = '0';
+    deltaInput.step = '1';
+    deltaInput.value = getL3Delta(key);
+    deltaInput.addEventListener('input', () => {
+      const val = parseFloat(deltaInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        l3DeltaSettings[key] = val;
+      }
+    });
+    deltaLabel.append('Delta (nm):', deltaInput);
+
+    container.append(moveLabel, initLabel, incLabel, maxLabel, stepLabel, deltaLabel);
+  };
+
+  if (m === 1) {
+    const sec2 = makeSection('Level 2');
+    buildLevel2PipeControls(sec2, 1);
+    ui.settingsBody.append(sec2);
+  } else if (m === 2) {
+    const sec3 = makeSection('Level 3');
+    buildLevel3Controls(sec3, 2);
+    ui.settingsBody.append(sec3);
+  } else if (m === 'random') {
+    const sec1 = makeSection('Level 1');
+    const hintLabel = document.createElement('label');
+    const hintInput = document.createElement('input');
+    hintInput.type = 'number';
+    hintInput.min = '0';
+    hintInput.step = '1';
+    hintInput.value = hintInsideSettings.random;
+    hintInput.addEventListener('input', () => {
+      const val = parseFloat(hintInput.value);
+      hintInsideSettings.random = Number.isFinite(val) ? Math.max(0, val) : 0;
+    });
+    hintLabel.append('hint_inside:', hintInput);
+    sec1.append(hintLabel);
+
+    const nrR = getNuRangeConfig('random');
+    const nuMinLabelR = document.createElement('label');
+    const nuMinInputR = document.createElement('input');
+    nuMinInputR.type = 'number';
+    nuMinInputR.step = '0.01';
+    nuMinInputR.value = nrR.min;
+    nuMinInputR.addEventListener('input', () => {
+      const val = parseFloat(nuMinInputR.value);
+      if (Number.isFinite(val)) {
+        const cur = getNuRangeConfig('random');
+        nuRangeSettings.random = { ...cur, min: Math.min(val, cur.max) };
+      }
+    });
+    nuMinLabelR.append('ν min:', nuMinInputR);
+    sec1.append(nuMinLabelR);
+
+    const nuMaxLabelR = document.createElement('label');
+    const nuMaxInputR = document.createElement('input');
+    nuMaxInputR.type = 'number';
+    nuMaxInputR.step = '0.01';
+    nuMaxInputR.value = nrR.max;
+    nuMaxInputR.addEventListener('input', () => {
+      const val = parseFloat(nuMaxInputR.value);
+      if (Number.isFinite(val)) {
+        const cur = getNuRangeConfig('random');
+        nuRangeSettings.random = { ...cur, max: Math.max(val, cur.min) };
+      }
+    });
+    nuMaxLabelR.append('ν max:', nuMaxInputR);
+    sec1.append(nuMaxLabelR);
+
+    const sec2 = makeSection('Level 2');
+    buildLevel2PipeControls(sec2, 'random');
+
+    const sec3 = makeSection('Level 3');
+    buildLevel3Controls(sec3, 'random');
+
+    ui.settingsBody.append(sec1, sec2, sec3);
+  }
+
+  const tCfg = getTimerConfig(m);
+
+  const noTimerLabel = document.createElement('label');
+  const noTimerBox = document.createElement('input');
+  noTimerBox.type = 'checkbox';
+  noTimerBox.checked = tCfg.noTimer;
+
+  const cdLabel = document.createElement('label');
+  const cdBox = document.createElement('input');
+  cdBox.type = 'checkbox';
+  cdBox.checked = showCountdown(m);
+  cdBox.addEventListener('change', () => {
+    showCountdownSettings[m] = cdBox.checked;
+    cdBox.blur();
+  });
+  cdLabel.append(cdBox, 'Show countdown');
+
+  const startLabel = document.createElement('label');
+  const startInput = document.createElement('input');
+  startInput.type = 'number';
+  startInput.min = '0.5';
+  startInput.step = '0.5';
+  startInput.value = tCfg.start;
+  startInput.addEventListener('input', () => {
+    const val = parseFloat(startInput.value);
+    if (Number.isFinite(val) && val > 0) {
+      timerSettings[m] = { ...getTimerConfig(m), start: Math.max(0.5, val) };
+    }
+  });
+  startLabel.append('Start time (s):', startInput);
+
+  const decayLabel = document.createElement('label');
+  const decayInput = document.createElement('input');
+  decayInput.type = 'number';
+  decayInput.min = '0';
+  decayInput.step = '0.1';
+  decayInput.value = tCfg.decay;
+  decayInput.addEventListener('input', () => {
+    const val = parseFloat(decayInput.value);
+    if (Number.isFinite(val) && val >= 0) {
+      timerSettings[m] = { ...getTimerConfig(m), decay: val };
+    }
+  });
+  decayLabel.append('Decrease per point (s):', decayInput);
+
+  const syncTimerDisabled = () => {
+    const off = noTimerBox.checked;
+    cdBox.disabled = off;
+    startInput.disabled = off;
+    decayInput.disabled = off;
+    cdLabel.style.opacity = off ? '0.45' : '1';
+    startLabel.style.opacity = off ? '0.45' : '1';
+    decayLabel.style.opacity = off ? '0.45' : '1';
+  };
+  noTimerBox.addEventListener('change', () => {
+    timerSettings[m] = { ...getTimerConfig(m), noTimer: noTimerBox.checked };
+    syncTimerDisabled();
+    noTimerBox.blur();
+  });
+  noTimerLabel.append(noTimerBox, 'No timer');
+  syncTimerDisabled();
+
+  const secGeneral = makeSection('General');
+  secGeneral.append(noTimerLabel, cdLabel, startLabel, decayLabel);
+  ui.settingsBody.append(secGeneral);
+
+  ui.settingsModal.hidden = false;
+}
+
+function closeSettings() {
+  ui.settingsModal.hidden = true;
+}
+
+ui.settingsClose.addEventListener('click', closeSettings);
+ui.settingsModal.addEventListener('click', e => {
+  if (e.target === ui.settingsModal) closeSettings();
 });
 
 // =========================================================================
@@ -947,19 +2854,55 @@ async function applyCode() {
     saveCode(code);
     setCodeStatus('Running your edited code (kept in this browser). "Save as file" keeps it for good.');
   }
-  backToMenu('Code updated', 'Press Start to play with the new physics.');
+  backToMenu('Code updated. Pick a level to try it.');
 }
 
-function backToMenu(title, text) {
+function backToMenu(note = 'Choose a level') {
+  closeSettings();
   state = 'menu';
-  current = next = null; flight = trans = null; deadInfo = null;
-  score = 0; updateScore();
-  camX = 0; bird.x = 200; bird.y = H / 2; bird.angle = 0;
+  current = next = null; flight = trans = null; deadInfo = null; debugPath = debugCheck = null;
+  score = 0; best = 0; updateScore();
+  camX = 0; shake = 0; bird.x = 200; bird.y = H / 2; bird.angle = 0;
   ui.controls.classList.add('disabled');
   ui.timerBar.style.width = '0%';
-  ui.banner.textContent = 'Nano Flappy'; ui.info.textContent = '';
-  showOverlay(title, text, 'Start');
+  ui.timerReadout.hidden = true;
+  ui.timerReadout.classList.remove('invisible');
+  ui.banner.textContent = 'Move the mouse to aim | Click anywhere to launch';
+  ui.info.textContent = '';
+  ui.menuBtn.hidden = true;
+  buildMenu(note);
 }
+
+function buildMenu(note) {
+  ui.codeSection.hidden = false;
+  ui.menuNote.textContent = note;
+  ui.cards.textContent = '';
+  for (const m of [...Array(nLevels).keys(), 'random']) {
+    const card = document.createElement('div');
+    card.className = 'card';
+
+    const btn = document.createElement('button');
+    btn.className = 'level-btn';
+    const small = document.createElement('small');
+    btn.append(m === 'random' ? 'Random / Endless' : `Level ${m + 1}`, small);
+    small.textContent = `Best ${loadBest(m)}`;
+    btn.addEventListener('click', () => { btn.blur(); mode = m; startGame(); });
+    card.append(btn);
+
+    const sBtn = document.createElement('button');
+    sBtn.className = 'settings-btn';
+    sBtn.textContent = '⚙ Settings';
+    sBtn.addEventListener('click', () => { sBtn.blur(); openSettings(m); });
+    card.append(sBtn);
+
+    ui.cards.append(card);
+  }
+  hideOverlay();
+  ui.menu.hidden = false;
+}
+
+ui.menuBtn.addEventListener('click', () => { ui.menuBtn.blur(); backToMenu(); });
+ui.oMenu.addEventListener('click', () => { ui.oMenu.blur(); backToMenu(); });
 
 function saveAsFile() {
   const code = ui.editor.value.replace(/\s*$/, '\n');
@@ -1004,10 +2947,7 @@ async function init() {
                       : 'The Python code could not be loaded', String((e && e.message) || e));
     return;
   }
-  state = 'menu';
-  showOverlay('Nano Flappy',
-    `Each obstacle is a nanoscale phenomenon. Read the banner, pick the right value before time runs out, and get the bird through the gaps.`,
-    'Start');
+  backToMenu();
 }
 
 init();
