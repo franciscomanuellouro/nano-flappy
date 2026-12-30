@@ -574,10 +574,16 @@ def level2_path(choice, scene):
 # ---------------------------------------------------------------------------
 # LEVEL 3  (Quantum dots - color matching)
 # ---------------------------------------------------------------------------
-QD_R_MIN = 1.8          # nm (blue end, ~450 nm)
-QD_R_MAX = 3.4          # nm (red end, ~620 nm)
+QD_R_MIN = 1.6          # nm (violet end, ~406 nm)
+QD_R_MAX = 4.2          # nm (red end)
 QD_R_STEP = 0.05        # nm per mouse-wheel tick
 QD_COLOR_DELTA = 20.0   # nm allowed color-matching tolerance (+/- delta)
+L3_MOVE_DEFAULT = True  # default shared moving QD & pipe toggle in Level 3
+L3_SPEED_INIT = 0.2     # default initial angular speed (rad/s) in Level 3
+L3_SPEED_INC = 0.02     # default speed increase per point (rad/s) in Level 3
+L3_SPEED_MAX = 3.5      # default max angular speed (rad/s) in Level 3
+QD_Y_MIN = 205          # lowest QD center (300 - 95)
+QD_Y_MAX = 395          # highest QD center (300 + 95)
 
 # Physical constants for the quantum dot optical transition energy E(R)
 QD_E_GAP_EV = 1.751
@@ -650,12 +656,21 @@ def level3_setup(difficulty):
     x_pipe = 560
     min_gap = 56 * math.tan(math.radians(41)) + 2 * 13 / math.cos(math.radians(41))
     gap = max(min_gap + 5, 130 - 6 * difficulty)
-    y_pipe = random.randint(int(top_pipe_limit - gap / 2), int(bottom_pipe_limit + gap / 2))
+    gap_y_min = int(top_pipe_limit - gap / 2)
+    gap_y_max = int(bottom_pipe_limit + gap / 2)
+    mid_y = (gap_y_min + gap_y_max) / 2
+    amp_y = (gap_y_max - gap_y_min) / 2
+    pipe_phase = random.uniform(0, 2 * math.pi)
+    y_pipe = mid_y + amp_y * math.sin(pipe_phase)
 
     y0_bird = 300
     x_start = 30
     qd_x = (x_start + x_pipe) / 2  # 295: centered horizontally between start and tube
-    qd_y = 300                      # centered vertically in front of the bird
+    qd_mid_y = (QD_Y_MIN + QD_Y_MAX) / 2
+    qd_amp_y = (QD_Y_MAX - QD_Y_MIN) / 2
+    delta_phi = random.uniform(0, 2 * math.pi)
+    qd_phase = pipe_phase + delta_phi
+    qd_y = qd_mid_y + qd_amp_y * math.sin(qd_phase)
 
     # Reachable wavelength bounds from QD_R_MIN and QD_R_MAX
     wl_at_min_r = qd_wavelength(QD_R_MIN)
@@ -699,6 +714,15 @@ def level3_setup(difficulty):
         "tube_color": tube_color,
         "color_delta": QD_COLOR_DELTA,
         "pass_offset": 100,   # Level 2 pass logic past the pipe's right edge
+        "pipe_move": L3_MOVE_DEFAULT,
+        "pipe_omega": min(L3_SPEED_MAX, L3_SPEED_INIT + L3_SPEED_INC * difficulty),
+        "pipe_phase": pipe_phase,
+        "gap_y_min": gap_y_min,
+        "gap_y_max": gap_y_max,
+        "qd_move": L3_MOVE_DEFAULT,
+        "qd_phase": qd_phase,
+        "qd_y_min": QD_Y_MIN,
+        "qd_y_max": QD_Y_MAX,
     }
 
 
@@ -823,10 +847,18 @@ let SHARED_HINT_INSIDE = 30;
 let SHARED_PIPE_MOVE = true;
 let SHARED_PIPE_SPEED = { init: 0.2, inc: 0.02, max: 3.5 };
 let SHARED_TEMP_RANGE = { min: 80, max: 110 };
+let SHARED_L3_MOVE = true;
+let SHARED_L3_SPEED = { init: 0.2, inc: 0.02, max: 3.5 };
 let hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
 let pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
 let pipeSpeedSettings = {};
 let tempRangeSettings = {};
+let l3MoveSettings = { 2: SHARED_L3_MOVE, random: SHARED_L3_MOVE };
+let l3SpeedSettings = {};
+const getL3SpeedConfig = m => ({
+  ...SHARED_L3_SPEED,
+  ...(l3SpeedSettings[m] || {}),
+});
 const getPipeSpeedConfig = m => ({
   ...SHARED_PIPE_SPEED,
   ...(pipeSpeedSettings[m] || {}),
@@ -904,6 +936,10 @@ def _js_defaults():
         "pipe_speed_max": float(globals().get("PIPE_SPEED_MAX", 3.5)),
         "temp_min": float(globals().get("T_MIN", 80)),
         "temp_max": float(globals().get("T_MAX", 110)),
+        "l3_move": bool(globals().get("L3_MOVE_DEFAULT", True)),
+        "l3_speed_init": float(globals().get("L3_SPEED_INIT", 0.2)),
+        "l3_speed_inc": float(globals().get("L3_SPEED_INC", 0.02)),
+        "l3_speed_max": float(globals().get("L3_SPEED_MAX", 3.5)),
     })
 `;
 
@@ -928,10 +964,14 @@ async function loadCode(code) {
   SHARED_PIPE_MOVE = pyDef.pipe_move;
   SHARED_PIPE_SPEED = { init: pyDef.pipe_speed_init, inc: pyDef.pipe_speed_inc, max: pyDef.pipe_speed_max };
   SHARED_TEMP_RANGE = { min: pyDef.temp_min, max: pyDef.temp_max };
+  SHARED_L3_MOVE = pyDef.l3_move;
+  SHARED_L3_SPEED = { init: pyDef.l3_speed_init, inc: pyDef.l3_speed_inc, max: pyDef.l3_speed_max };
   hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
   pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
   pipeSpeedSettings = {};
   tempRangeSettings = {};
+  l3MoveSettings = { 2: SHARED_L3_MOVE, random: SHARED_L3_MOVE };
+  l3SpeedSettings = {};
 }
 
 async function initPython() {
@@ -993,6 +1033,14 @@ function makeScene(index) {
     data.pipe_omega = Math.min(spd.max, spd.init + spd.inc * score);
     data.temp_min = tr.min;
     data.temp_max = tr.max;
+  } else if (level === 2) {
+    const key = mode === 2 ? 2 : 'random';
+    const spd = getL3SpeedConfig(key);
+    const mv = l3MoveSettings[key];
+    const om = Math.min(spd.max, spd.init + spd.inc * score);
+    data.pipe_move = mv;
+    data.qd_move = mv;
+    data.pipe_omega = om;
   }
   return { index, off: index * (W + CORRIDOR), level, data };
 }
@@ -1284,6 +1332,17 @@ function updateMovingPipes(dt) {
   if (d.regions && d.regions.length > 0) {
     d.regions[0].y0 = Math.max(0, newY - p.gap / 2);
     d.regions[0].y1 = Math.min(H, newY + p.gap / 2);
+  }
+  if (d.has_qd && d.qd && d.qd_move) {
+    const qMin = d.qd_y_min ?? 205;
+    const qMax = d.qd_y_max ?? 395;
+    const qMid = (qMin + qMax) / 2;
+    const qAmp = (qMax - qMin) / 2;
+    const qPhase = d.qd_phase ?? 0;
+    d.qd.y = qMid + qAmp * Math.sin(qPhase + omega * pipeTime);
+    if (qdState === 'inside') {
+      bird.y = d.qd.y;
+    }
   }
 }
 
@@ -2128,13 +2187,14 @@ function openSettings(m) {
   };
 
   if (m === 0) {
+    const sec1 = makeSection('Level 1');
     const debugLabel = document.createElement('label');
     const box = document.createElement('input');
     box.type = 'checkbox';
     box.checked = debugTicked;
     box.addEventListener('change', () => { debugTicked = box.checked; box.blur(); });
     debugLabel.append(box, 'debug');
-    ui.settingsBody.append(debugLabel);
+    sec1.append(debugLabel);
 
     const hintLabel = document.createElement('label');
     const hintInput = document.createElement('input');
@@ -2147,7 +2207,8 @@ function openSettings(m) {
       hintInsideSettings[0] = Number.isFinite(val) ? Math.max(0, val) : 0;
     });
     hintLabel.append('hint_inside:', hintInput);
-    ui.settingsBody.append(hintLabel);
+    sec1.append(hintLabel);
+    ui.settingsBody.append(sec1);
   }
 
   const buildLevel2PipeControls = (container, key) => {
@@ -2249,8 +2310,84 @@ function openSettings(m) {
     container.append(pipeMoveLabel, initLabel, incLabel, maxLabel, tMinLabel, tMaxLabel);
   };
 
+  const buildLevel3Controls = (container, key) => {
+    const spd = getL3SpeedConfig(key);
+
+    const moveLabel = document.createElement('label');
+    const moveBox = document.createElement('input');
+    moveBox.type = 'checkbox';
+    moveBox.checked = l3MoveSettings[key];
+    moveLabel.append(moveBox, 'Moving QD & pipe');
+
+    const initLabel = document.createElement('label');
+    const initInput = document.createElement('input');
+    initInput.type = 'number';
+    initInput.min = '0';
+    initInput.step = '0.01';
+    initInput.value = spd.init;
+    initInput.addEventListener('input', () => {
+      const val = parseFloat(initInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        l3SpeedSettings[key] = { ...getL3SpeedConfig(key), init: val };
+      }
+    });
+    initLabel.append('Initial speed (rad/s):', initInput);
+
+    const incLabel = document.createElement('label');
+    const incInput = document.createElement('input');
+    incInput.type = 'number';
+    incInput.min = '0';
+    incInput.step = '0.001';
+    incInput.value = spd.inc;
+    incInput.addEventListener('input', () => {
+      const val = parseFloat(incInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        l3SpeedSettings[key] = { ...getL3SpeedConfig(key), inc: val };
+      }
+    });
+    incLabel.append('Increase per point:', incInput);
+
+    const maxLabel = document.createElement('label');
+    const maxInput = document.createElement('input');
+    maxInput.type = 'number';
+    maxInput.min = '0';
+    maxInput.step = '0.01';
+    maxInput.value = spd.max;
+    maxInput.addEventListener('input', () => {
+      const val = parseFloat(maxInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        l3SpeedSettings[key] = { ...getL3SpeedConfig(key), max: val };
+      }
+    });
+    maxLabel.append('Max speed (rad/s):', maxInput);
+
+    const syncDisabled = () => {
+      const off = !moveBox.checked;
+      initInput.disabled = off;
+      incInput.disabled = off;
+      maxInput.disabled = off;
+      initLabel.style.opacity = off ? '0.45' : '1';
+      incLabel.style.opacity = off ? '0.45' : '1';
+      maxLabel.style.opacity = off ? '0.45' : '1';
+    };
+    moveBox.addEventListener('change', () => {
+      l3MoveSettings[key] = moveBox.checked;
+      syncDisabled();
+      moveBox.blur();
+    });
+    syncDisabled();
+
+    container.append(moveLabel, initLabel, incLabel, maxLabel);
+  };
+
   if (m === 1) {
-    buildLevel2PipeControls(ui.settingsBody, 1);
+    const sec2 = makeSection('Level 2');
+    buildLevel2PipeControls(sec2, 1);
+    ui.settingsBody.append(sec2);
+  } else if (m === 2) {
+    const sec3 = makeSection('Level 3');
+    buildLevel3Controls(sec3, 2);
+    ui.settingsBody.append(sec3);
   } else if (m === 'random') {
     const sec1 = makeSection('Level 1');
     const hintLabel = document.createElement('label');
@@ -2270,10 +2407,7 @@ function openSettings(m) {
     buildLevel2PipeControls(sec2, 'random');
 
     const sec3 = makeSection('Level 3');
-    const note3 = document.createElement('span');
-    note3.textContent = 'No level-specific settings yet.';
-    note3.style.opacity = '0.7';
-    sec3.append(note3);
+    buildLevel3Controls(sec3, 'random');
 
     ui.settingsBody.append(sec1, sec2, sec3);
   }
@@ -2340,7 +2474,9 @@ function openSettings(m) {
   noTimerLabel.append(noTimerBox, 'No timer');
   syncTimerDisabled();
 
-  ui.settingsBody.append(noTimerLabel, cdLabel, startLabel, decayLabel);
+  const secGeneral = makeSection('General');
+  secGeneral.append(noTimerLabel, cdLabel, startLabel, decayLabel);
+  ui.settingsBody.append(secGeneral);
 
   ui.settingsModal.hidden = false;
 }
