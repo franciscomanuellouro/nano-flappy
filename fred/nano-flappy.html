@@ -88,7 +88,7 @@ canvas {
   cursor: crosshair;
 }
 
-#timer { position: absolute; top: 0; left: 0; right: 0; height: 4px; background: rgba(255, 255, 255, 0.06); }
+#timer { width: 100%; height: 8px; background: rgba(255, 255, 255, 0.08); }
 #timer-bar { height: 100%; width: 0; background: var(--accent); }
 #timer-bar.low { background: var(--danger); }
 
@@ -294,8 +294,8 @@ button:hover { filter: brightness(0.95); }
   <div id="timer-readout" hidden></div>
 
   <div id="stage">
-    <canvas id="game"></canvas>
     <div id="timer"><div id="timer-bar"></div></div>
+    <canvas id="game"></canvas>
     <div id="overlay">
       <h2 id="overlay-title">Loading…</h2>
       <p id="overlay-text"></p>
@@ -397,6 +397,7 @@ import random
 import numpy as np
 
 W, H = 1000, 600  # scene size in game units (must match game.js)
+PASS_OFFSET = 45  # shared finish-zone distance past the pipe's right edge (Levels 2 & 3)
 
 
 # ---------------------------------------------------------------------------
@@ -557,7 +558,7 @@ def level2_setup(difficulty):
         "temp_init_min_ratio": T_INIT_MIN_RATIO,
         "temp_step": T_STEP,
         "temp_default": round(random.uniform(T_MIN, T_MAX) * 2) / 2,
-        "pass_offset": 100,       # game units past the pipe's right edge to trigger a pass
+        "pass_offset": PASS_OFFSET,  # game units past the pipe's right edge to trigger a pass
         "pipe_move": PIPE_MOVE_DEFAULT,  # smooth sine oscillation during aiming AND flight
         "pipe_omega": min(PIPE_SPEED_MAX, PIPE_SPEED_INIT + PIPE_SPEED_INC * difficulty),  # angular speed (rad/s)
         "pipe_phase": phase0,     # starting phase matching initial random y_pipes
@@ -713,7 +714,7 @@ def level3_setup(difficulty):
         "tube_wl": tube_wl,
         "tube_color": tube_color,
         "color_delta": QD_COLOR_DELTA,
-        "pass_offset": 100,   # Level 2 pass logic past the pipe's right edge
+        "pass_offset": PASS_OFFSET,  # game units past the pipe's right edge to trigger a pass
         "pipe_move": L3_MOVE_DEFAULT,
         "pipe_omega": min(L3_SPEED_MAX, L3_SPEED_INIT + L3_SPEED_INC * difficulty),
         "pipe_phase": pipe_phase,
@@ -1498,7 +1499,7 @@ function draw(time) {
   ctx.save();
   if (shake > 0) ctx.translate((Math.random() - 0.5) * 14 * shake, (Math.random() - 0.5) * 14 * shake);
   drawBackground(time);
-  for (const s of [current, next]) if (s) drawScene(s);
+  for (const s of [current, next]) if (s) drawScene(s, time);
   if (state === 'choose') {
     if (debugOn && debugPath) { drawPath(debugPath, current); drawAngles(debugPath, current); drawCheck(current); }
     else if (debugPath) drawHint(debugPath, current);
@@ -1514,10 +1515,21 @@ function draw(time) {
     drawMagArrow(birdX, birdY, birdMag, mCol);
   }
 
-  const birdBodyColor = (current && current.data && current.data.has_qd)
-    ? (birdColor || '#FFFFFF')
-    : '#ffcc33';
+  let birdBodyColor = '#ffcc33';
+  let tempNorm = 0.5;
+  const isMagLevel = Boolean(current && current.data && current.data.has_mag);
+  if (current && current.data && current.data.has_qd) {
+    birdBodyColor = birdColor || '#FFFFFF';
+  } else if (isMagLevel) {
+    const tMin = current.data.temp_min ?? 80;
+    const tMax = current.data.temp_max ?? 110;
+    tempNorm = Math.max(0, Math.min(1, (currentTemp - tMin) / Math.max(1e-6, tMax - tMin)));
+    birdBodyColor = getTempBirdColor(tempNorm);
+  }
   drawBird(birdX, birdY, bird.angle, bird.flap, birdBodyColor);
+  if (isMagLevel) {
+    drawBirdTempEffects(birdX, birdY, tempNorm, time);
+  }
 
 
 
@@ -1526,7 +1538,69 @@ function draw(time) {
   }
 
 
+  drawHazardBorders(ctx, W, H, time);
+
   if (state === 'dead' && deadInfo) drawCrash(time);
+  ctx.restore();
+}
+
+
+function drawHazardBorders(ctx, width, height, time = 0) {
+  const barHeight = 8;        // Thin strip height in game units
+  const stripeWidth = 10;     // Width of each diagonal bar
+  const gap = 10;             // Space between bars
+  const period = stripeWidth + gap;
+
+  ctx.save();
+
+  // Top hazard bar (static yellow & black stripes)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, width, barHeight);
+  ctx.clip();
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(0, 0, width, barHeight);
+  ctx.fillStyle = '#f5c518';
+  for (let x = -period - barHeight; x < width + period; x += period) {
+    ctx.beginPath();
+    ctx.moveTo(x, barHeight);
+    ctx.lineTo(x + barHeight, 0);
+    ctx.lineTo(x + barHeight + stripeWidth, 0);
+    ctx.lineTo(x + stripeWidth, barHeight);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Bottom hazard bar (static yellow & black stripes)
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, height - barHeight, width, barHeight);
+  ctx.clip();
+  ctx.fillStyle = '#0a0a0a';
+  ctx.fillRect(0, height - barHeight, width, barHeight);
+  ctx.fillStyle = '#f5c518';
+  for (let x = -period - barHeight; x < width + period; x += period) {
+    ctx.beginPath();
+    ctx.moveTo(x, height);
+    ctx.lineTo(x + barHeight, height - barHeight);
+    ctx.lineTo(x + barHeight + stripeWidth, height - barHeight);
+    ctx.lineTo(x + stripeWidth, height);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+
+  // Crisp thin divider lines at the inner edge of each bar
+  ctx.strokeStyle = 'rgba(245, 197, 24, 0.55)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, barHeight + 0.5);
+  ctx.lineTo(width, barHeight + 0.5);
+  ctx.moveTo(0, height - barHeight - 0.5);
+  ctx.lineTo(width, height - barHeight - 0.5);
+  ctx.stroke();
+
   ctx.restore();
 }
 
@@ -1545,7 +1619,7 @@ function drawBackground(time) {
     }
 }
 
-function drawScene(s) {
+function drawScene(s, time = 0) {
   const ox = s.off - camX;
   if (ox > W || ox + W < 0) return;
   const d = s.data;
@@ -1571,9 +1645,39 @@ function drawScene(s) {
     const r = isCurrent ? qdR : d.qd.r_nm;
     const col = isCurrent ? qdColor : d.qd.color;
     const qr = qdVisualRadius(r, d.qd.r_min, d.qd.r_max);
+    const cx = d.qd.x, cy = H - d.qd.y;
+    const pulse = 1 + 0.05 * Math.sin(time * 3);
     ctx.save();
+
+    // Soft radial aura glow behind the quantum dot
+    const auraR = qr * 2.1 * pulse;
+    const glow = ctx.createRadialGradient(cx, cy, qr * 0.6, cx, cy, auraR);
+    glow.addColorStop(0, col);
+    glow.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.globalAlpha = 0.45;
+    ctx.fillStyle = glow;
     ctx.beginPath();
-    ctx.arc(d.qd.x, H - d.qd.y, qr, 0, Math.PI * 2);
+    ctx.arc(cx, cy, auraR, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle concentric aura rings
+    const rings = [
+      { mult: 1.28, alpha: 0.28, width: 2 },
+      { mult: 1.58, alpha: 0.14, width: 1.5 },
+      { mult: 1.90, alpha: 0.06, width: 1 },
+    ];
+    ctx.strokeStyle = col;
+    for (const ring of rings) {
+      ctx.globalAlpha = ring.alpha;
+      ctx.lineWidth = ring.width;
+      ctx.beginPath();
+      ctx.arc(cx, cy, qr * ring.mult * pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    // Core quantum dot circle
+    ctx.beginPath();
+    ctx.arc(cx, cy, qr, 0, Math.PI * 2);
     ctx.globalAlpha = 0.35;
     ctx.fillStyle = col;
     ctx.fill();
@@ -1850,6 +1954,116 @@ function tintHex(hex, amt = 0.6) {
   return `rgb(${Math.min(255, r)},${Math.min(255, g)},${Math.min(255, b)})`;
 }
 
+function lerpHex(hexA, hexB, t) {
+  const a = parseInt(hexA.slice(1), 16);
+  const b = parseInt(hexB.slice(1), 16);
+  const r = Math.round(((a >> 16) & 255) + (((b >> 16) & 255) - ((a >> 16) & 255)) * t);
+  const g = Math.round(((a >> 8) & 255) + (((b >> 8) & 255) - ((a >> 8) & 255)) * t);
+  const bl = Math.round((a & 255) + ((b & 255) - (a & 255)) * t);
+  return `#${((1 << 24) + (r << 16) + (g << 8) + bl).toString(16).slice(1)}`;
+}
+
+function getTempBirdColor(tNorm) {
+  // 0.0 (cold) = icy blue (#4fc3f7), 0.5 (mid) = normal yellow (#ffcc33), 1.0 (hot) = orange-red (#e53935)
+  if (tNorm <= 0.5) {
+    return lerpHex('#4fc3f7', '#ffcc33', tNorm / 0.5);
+  }
+  return lerpHex('#ffcc33', '#e53935', (tNorm - 0.5) / 0.5);
+}
+
+function drawBirdTempEffects(x, y, tNorm, time) {
+  ctx.save();
+
+  // Cold: gradual frost aura, icy rim & tiny crystal glints below midpoint (tNorm < 0.5)
+  if (tNorm < 0.5) {
+    const cold = (0.5 - tNorm) / 0.5; // 0..1
+    // Soft icy radial aura
+    const aura = ctx.createRadialGradient(x, y, 8, x, y, 28 + cold * 10);
+    aura.addColorStop(0, `rgba(179, 229, 252, ${0.18 * cold})`);
+    aura.addColorStop(1, 'rgba(79, 195, 247, 0)');
+    ctx.fillStyle = aura;
+    ctx.beginPath();
+    ctx.arc(x, y, 28 + cold * 10, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Subtle frosted rim around bird body
+    ctx.strokeStyle = `rgba(225, 245, 254, ${0.75 * cold})`;
+    ctx.lineWidth = 1.5 + cold * 1.5;
+    ctx.beginPath();
+    ctx.ellipse(x, y, 18, 14, -bird.angle, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Tiny sparkling ice crystals / frost flakes
+    const count = Math.ceil(cold * 5);
+    const anchors = [
+      { dx: -16, dy: -11, p: 0.0 },
+      { dx: 12,  dy: -14, p: 1.7 },
+      { dx: -19, dy: 8,   p: 3.1 },
+      { dx: 6,   dy: 15,  p: 4.4 },
+      { dx: -2,  dy: -17, p: 5.2 },
+    ];
+    for (let i = 0; i < count; i++) {
+      const a = anchors[i];
+      const twinkle = 0.55 + 0.45 * Math.sin(time * 4.5 + a.p);
+      const cx = x + a.dx;
+      const cy = y + a.dy;
+      const r = (2.5 + cold * 2.5) * twinkle;
+      ctx.strokeStyle = `rgba(225, 245, 254, ${0.9 * cold * twinkle})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(cx - r, cy); ctx.lineTo(cx + r, cy);
+      ctx.moveTo(cx, cy - r); ctx.lineTo(cx, cy + r);
+      const dr = r * 0.65;
+      ctx.moveTo(cx - dr, cy - dr); ctx.lineTo(cx + dr, cy + dr);
+      ctx.moveTo(cx - dr, cy + dr); ctx.lineTo(cx + dr, cy - dr);
+      ctx.stroke();
+    }
+  }
+
+  // Hot: warm orange-red glow & animated sweat drops above midpoint (tNorm > 0.5)
+  if (tNorm > 0.5) {
+    const hot = (tNorm - 0.5) / 0.5; // 0..1
+
+    // Warm heat glow at higher temperatures
+    const glow = ctx.createRadialGradient(x, y, 8, x, y, 26 + hot * 14);
+    glow.addColorStop(0, `rgba(255, 112, 67, ${0.28 * hot})`);
+    glow.addColorStop(1, 'rgba(229, 57, 53, 0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, 26 + hot * 14, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Animated sweat drops popping off near the bird's forehead
+    const numDrops = hot > 0.55 ? 2 : 1;
+    const speed = 1.1 + hot * 1.3;
+    for (let i = 0; i < numDrops; i++) {
+      const phase = ((time * speed) + i * 0.52) % 1;
+      const dropAlpha = Math.sin(phase * Math.PI) * Math.min(1, hot * 1.3);
+      const dx = (i === 0 ? -10 : 4) - phase * (i === 0 ? 10 : 6);
+      const dy = -12 - Math.sin(phase * Math.PI) * 5 + phase * phase * 18;
+      const s = 2.6 + hot * 2.2;
+      const px = x + dx;
+      const py = y + dy;
+
+      ctx.save();
+      ctx.globalAlpha = dropAlpha;
+      ctx.fillStyle = '#81d4fa';
+      ctx.strokeStyle = 'rgba(2, 136, 209, 0.85)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(px, py - s * 1.25);
+      ctx.quadraticCurveTo(px + s, py, px, py + s * 0.85);
+      ctx.quadraticCurveTo(px - s, py, px, py - s * 1.25);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  ctx.restore();
+}
+
 function drawBird(x, y, angle, flap, bodyColor = '#ffcc33') {
   ctx.save();
   ctx.translate(x, y);
@@ -1897,7 +2111,7 @@ function drawMagArrow(cx, cy, mag, color) {
 }
 
 function drawTempBar(temp, tMin, tMax) {
-  const { x, y, width, height, ticks, showUnit } = TEMP_BAR;
+  const { x, y, width, height, ticks } = TEMP_BAR;
   const r = height / 2;
   const innerX = x + r;
   const innerW = Math.max(1, width - r * 2);
@@ -1923,10 +2137,10 @@ function drawTempBar(temp, tMin, tMax) {
 
   ctx.save();
 
-  // Horizontal yellow -> orange -> red gradient track
+  // Horizontal icy blue -> warm yellow -> hot red gradient track
   const grad = ctx.createLinearGradient(x, 0, x + width, 0);
-  grad.addColorStop(0, '#ffd54f');
-  grad.addColorStop(0.5, '#ff8a2a');
+  grad.addColorStop(0, '#4fc3f7');
+  grad.addColorStop(0.5, '#ffd54f');
   grad.addColorStop(1, '#e53935');
   roundRect(x, y, width, height, r);
   ctx.fillStyle = grad;
@@ -1938,71 +2152,18 @@ function drawTempBar(temp, tMin, tMax) {
   // Scale factor based on the original default height of 14
   const scale = height / 14;
 
-  // Subtle vertical tick marks along the bottom edge (scaled)
-  if (ticks >= 2) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = Math.max(1, scale);
-    for (let i = 0; i < ticks; i++) {
-      const tx = innerX + (innerW * i) / (ticks - 1);
-      ctx.beginPath();
-      ctx.moveTo(tx, y + height - 4 * scale);
-      ctx.lineTo(tx, y + height + 3 * scale);
-      ctx.stroke();
-    }
-  }
-
-  // Dynamic min / max labels directly beneath ends (scaled)
-  const fmtBound = v => (Number.isInteger(v) ? String(v) : v.toFixed(1));
-  const boundFontSize = Math.round(11 * scale);
-  ctx.font = `500 ${boundFontSize}px "IBM Plex Mono", monospace`;
-  ctx.fillStyle = 'rgba(206,208,206,0.75)';
-  ctx.textBaseline = 'top';
-  ctx.textAlign = 'center';
-  ctx.fillText(`${fmtBound(tMin)}°C`, innerX, y + height + 6 * scale);
-  ctx.fillText(`${fmtBound(tMax)}°C`, innerX + innerW, y + height + 6 * scale);
-
-  // Compact dedicated scale for the floating temperature indicator badge & pointer
-  const badgeScale = scale * 0.7;
-
-  // Always display 1 decimal place and lock badge width to the widest possible value
-  const tempText = `${temp.toFixed(1)}°C`;
-  const maxTempText = `${tMax.toFixed(1)}°C`;
-  const triH = 7 * badgeScale;
-  const triW = 10 * badgeScale;
-  const badgeY = y + height + triH + 3 * badgeScale;
-  const badgeH = 22 * badgeScale;
-  const badgeFontSize = Math.round(12 * badgeScale);
-  ctx.font = `600 ${badgeFontSize}px "IBM Plex Mono", monospace`;
-  const widestTextW = showUnit ? ctx.measureText(maxTempText).width : 0;
-  const badgeW = showUnit ? Math.max(46 * badgeScale, widestTextW + 14 * badgeScale) : 14 * badgeScale;
-  // Keep badge neatly clamped inside the bar's horizontal bounds
-  const badgeX = Math.max(x, Math.min(x + width - badgeW, thumbX - badgeW / 2));
-
-  // Upward-pointing triangle touching the exact temperature position on the bar
-  ctx.fillStyle = '#0d131d';
-  ctx.strokeStyle = '#3a4250';
-  ctx.lineWidth = Math.max(1, 1.25 * badgeScale);
+  // Crisp vertical marker line + dark outline (no numbers)
+  const over = 4 * scale;
+  ctx.lineCap = 'round';
   ctx.beginPath();
-  ctx.moveTo(thumbX, y + height + 1);
-  ctx.lineTo(thumbX - triW / 2, badgeY + 1);
-  ctx.lineTo(thumbX + triW / 2, badgeY + 1);
-  ctx.closePath();
-  ctx.fill();
+  ctx.moveTo(thumbX, y - over);
+  ctx.lineTo(thumbX, y + height + over);
+  ctx.strokeStyle = '#04080F';
+  ctx.lineWidth = Math.max(4, 4.5 * scale);
   ctx.stroke();
-
-  if (showUnit) {
-    roundRect(badgeX, badgeY, badgeW, badgeH, 5 * badgeScale);
-    ctx.fillStyle = '#0d131d';
-    ctx.fill();
-    ctx.strokeStyle = '#3a4250';
-    ctx.lineWidth = Math.max(1, 1.25 * badgeScale);
-    ctx.stroke();
-
-    ctx.fillStyle = '#FFFFFF';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(tempText, badgeX + badgeW / 2, badgeY + badgeH / 2 + 0.5);
-  }
+  ctx.strokeStyle = '#FFFFFF';
+  ctx.lineWidth = Math.max(2, 2.2 * scale);
+  ctx.stroke();
 
   ctx.restore();
 }
