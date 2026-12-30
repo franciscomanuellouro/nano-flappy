@@ -416,7 +416,7 @@ def level1_setup(difficulty):
     top_pipe_limit  = 195
     bottom_pipe_limit = 405
     x_start = 500
-    min_gap = 56*math.tan(math.radians(41))+2*13/(math.cos(math.radians(41)))
+    min_gap = 56*math.tan(math.radians(45))+2*13/(math.cos(math.radians(45)))
     gap = max(min_gap+5, 130 - 6 * difficulty)
     y_pipes = random.randint(int(top_pipe_limit-gap/2), int(bottom_pipe_limit+gap/2))
 
@@ -437,7 +437,7 @@ def level1_setup(difficulty):
         "title": f"Level 1: the bird is now a photon entering a medium with negative refractive index n = {n_negative:.2f}",
         "banner": "Move the mouse to aim | Click anywhere to launch",
         "info": r"Tip: Snell's law $n_1 \sin\theta_1 = n_2 \sin\theta_2$ !!",
-        "choice": {"label": "Entry angle", "unit": "°", "min": -41, "max": 41,
+        "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
                    "step": 1, "default": 0, "preview": "angle"},
         "start": [30, y0_bird],
         "regions": [{"x0": x0_medium, "x1": x_medium_end, "label": f"n = {n_negative:.2f}", "color": "#8b7fd1"}],
@@ -521,7 +521,7 @@ def level2_setup(difficulty):
     top_pipe_limit = 195
     bottom_pipe_limit = 405
     x_start = 500
-    min_gap = 56 * math.tan(math.radians(41)) + 2 * 13 / math.cos(math.radians(41))
+    min_gap = 56 * math.tan(math.radians(45)) + 2 * 13 / math.cos(math.radians(45))
     gap = max(min_gap + 5, 130 - 6 * difficulty)
     gap_y_min = int(top_pipe_limit - gap / 2)
     gap_y_max = int(bottom_pipe_limit + gap / 2)
@@ -541,7 +541,7 @@ def level2_setup(difficulty):
         "title": f"Level 2: match the pipe magnetization ({mag_label})",
         "banner": "Aim: mouse | Temp: scroll or ↑/↓ | Click to launch",
         "info": "Match your bird's magnetization (↑/↓) to the pipe gap! Lower T slows flipping and aiming.",
-        "choice": {"label": "Entry angle", "unit": "°", "min": -41, "max": 41,
+        "choice": {"label": "Entry angle", "unit": "°", "min": -45, "max": 45,
                    "step": 1, "default": 0, "preview": "angle"},
         "start": [30, y0_bird],
         "regions": [{"x0": x_start - 28, "x1": x_start + 28, "y0": gap_y0, "y1": gap_y1,
@@ -576,8 +576,8 @@ def level2_path(choice, scene):
 # ---------------------------------------------------------------------------
 QD_R_MIN = 1.6          # nm (violet end, ~406 nm)
 QD_R_MAX = 4.2          # nm (red end)
-QD_R_STEP = 0.05        # nm per mouse-wheel tick
-QD_COLOR_DELTA = 20.0   # nm allowed color-matching tolerance (+/- delta)
+QD_R_STEP = 0.03        # nm per mouse-wheel tick
+QD_COLOR_DELTA = 30.0   # nm allowed color-matching tolerance (+/- delta)
 L3_MOVE_DEFAULT = True  # default shared moving QD & pipe toggle in Level 3
 L3_SPEED_INIT = 0.2     # default initial angular speed (rad/s) in Level 3
 L3_SPEED_INC = 0.02     # default speed increase per point (rad/s) in Level 3
@@ -654,7 +654,7 @@ def level3_setup(difficulty):
     top_pipe_limit = 195
     bottom_pipe_limit = 405
     x_pipe = 560
-    min_gap = 56 * math.tan(math.radians(41)) + 2 * 13 / math.cos(math.radians(41))
+    min_gap = 56 * math.tan(math.radians(45)) + 2 * 13 / math.cos(math.radians(45))
     gap = max(min_gap + 5, 130 - 6 * difficulty)
     gap_y_min = int(top_pipe_limit - gap / 2)
     gap_y_max = int(bottom_pipe_limit + gap / 2)
@@ -787,7 +787,12 @@ const TEMP_BAR = {
 };
 
 // ---------- Level 3 quantum dot settings (visual & pull-in behavior) ----------
-const QD_PULL_MODE = 'instant';  // 'instant' snaps right to center; easy to change later
+const QD_SPRING = {
+  k: 60,           // spring stiffness (higher = snappier pull to center)
+  c: 4,            // damping coefficient (critical = 2*sqrt(k) ~ 15.5; 4 gives a bouncy settle)
+  settleDist: 0.5, // snap to center once offset distance < settleDist (game units)
+  settleSpeed: 5,  // and speed < settleSpeed (game units / s)
+};
 const qdVisualRadius = (r_nm, r_min, r_max) => {
   const t = Math.max(0, Math.min(1, (r_nm - r_min) / Math.max(0.01, r_max - r_min)));
   return 18 + t * 20;            // visual radius in game units (18 .. 38)
@@ -849,16 +854,22 @@ let SHARED_PIPE_SPEED = { init: 0.2, inc: 0.02, max: 3.5 };
 let SHARED_TEMP_RANGE = { min: 80, max: 110 };
 let SHARED_L3_MOVE = true;
 let SHARED_L3_SPEED = { init: 0.2, inc: 0.02, max: 3.5 };
+let SHARED_L3_R_STEP = 0.03;
+let SHARED_L3_DELTA = 30.0;
 let hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
 let pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
 let pipeSpeedSettings = {};
 let tempRangeSettings = {};
 let l3MoveSettings = { 2: SHARED_L3_MOVE, random: SHARED_L3_MOVE };
 let l3SpeedSettings = {};
+let l3RStepSettings = { 2: SHARED_L3_R_STEP, random: SHARED_L3_R_STEP };
+let l3DeltaSettings = { 2: SHARED_L3_DELTA, random: SHARED_L3_DELTA };
 const getL3SpeedConfig = m => ({
   ...SHARED_L3_SPEED,
   ...(l3SpeedSettings[m] || {}),
 });
+const getL3RStep = m => l3RStepSettings[m] ?? SHARED_L3_R_STEP;
+const getL3Delta = m => l3DeltaSettings[m] ?? SHARED_L3_DELTA;
 const getPipeSpeedConfig = m => ({
   ...SHARED_PIPE_SPEED,
   ...(pipeSpeedSettings[m] || {}),
@@ -899,6 +910,8 @@ let birdColor = null;    // hex color matching birdWl (null = hollow circle)
 let qdR = 2.5;           // current QD radius in nm
 let qdWl = 550;          // current QD wavelength in nm
 let qdColor = '#00ff00'; // current QD hex color
+let qdOffset = { x: 0, y: 0, vx: 0, vy: 0 }; // damped spring state relative to QD center
+let qdSettling = false;
 // Arrow-key hold state for smooth, fast keyboard adjustment (Levels 2 & 3)
 const keysHeld = { up: false, down: false };
 const KEY_TEMP_SPEED = 24;   // °C per second when holding ↑/↓ in Level 2
@@ -940,6 +953,8 @@ def _js_defaults():
         "l3_speed_init": float(globals().get("L3_SPEED_INIT", 0.2)),
         "l3_speed_inc": float(globals().get("L3_SPEED_INC", 0.02)),
         "l3_speed_max": float(globals().get("L3_SPEED_MAX", 3.5)),
+        "qd_r_step": float(globals().get("QD_R_STEP", 0.03)),
+        "qd_color_delta": float(globals().get("QD_COLOR_DELTA", 30.0)),
     })
 `;
 
@@ -966,12 +981,16 @@ async function loadCode(code) {
   SHARED_TEMP_RANGE = { min: pyDef.temp_min, max: pyDef.temp_max };
   SHARED_L3_MOVE = pyDef.l3_move;
   SHARED_L3_SPEED = { init: pyDef.l3_speed_init, inc: pyDef.l3_speed_inc, max: pyDef.l3_speed_max };
+  SHARED_L3_R_STEP = pyDef.qd_r_step ?? 0.03;
+  SHARED_L3_DELTA = pyDef.qd_color_delta ?? 30.0;
   hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
   pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
   pipeSpeedSettings = {};
   tempRangeSettings = {};
   l3MoveSettings = { 2: SHARED_L3_MOVE, random: SHARED_L3_MOVE };
   l3SpeedSettings = {};
+  l3RStepSettings = { 2: SHARED_L3_R_STEP, random: SHARED_L3_R_STEP };
+  l3DeltaSettings = { 2: SHARED_L3_DELTA, random: SHARED_L3_DELTA };
 }
 
 async function initPython() {
@@ -1041,6 +1060,8 @@ function makeScene(index) {
     data.pipe_move = mv;
     data.qd_move = mv;
     data.pipe_omega = om;
+    if (data.qd) data.qd.r_step = getL3RStep(key);
+    data.color_delta = getL3Delta(key);
   }
   return { index, off: index * (W + CORRIDOR), level, data };
 }
@@ -1105,6 +1126,8 @@ function enterChoose() {
     qdR = d.qd.r_nm;
     qdWl = d.qd.wl;
     qdColor = d.qd.color;
+    qdOffset = { x: 0, y: 0, vx: 0, vy: 0 };
+    qdSettling = false;
     d.launch_start = d.start.slice();
   }
   pipeTime = 0;
@@ -1133,7 +1156,8 @@ function launch() {
   if (current && current.data && current.data.has_qd) {
     if (qdState === 'inside') {
       qdState = 'launched_out';
-      current.data.launch_start = [current.data.qd.x, current.data.qd.y];
+      qdSettling = false;
+      current.data.launch_start = [bird.x - current.off, bird.y];
     } else {
       current.data.launch_start = current.data.start.slice();
     }
@@ -1213,15 +1237,26 @@ function updateFlight(dt) {
 
 // Easy-to-modify hook for how the bird is pulled into the quantum dot
 function enterQuantumDot(d) {
+  // Capture incoming flight velocity (momentum) at the moment of impact
+  let vx = 0, vy = 0;
+  if (flight && flight.pts && flight.pts.length >= 2) {
+    const i = Math.max(0, Math.min(Math.floor(flight.pos), flight.pts.length - 2));
+    const [x0, y0] = flight.pts[i], [x1, y1] = flight.pts[i + 1];
+    const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+    vx = ((x1 - x0) / len) * flight.speed;
+    vy = ((y1 - y0) / len) * flight.speed;
+  }
   qdState = 'inside';
   birdWl = qdWl;
   birdColor = qdColor;
-  if (QD_PULL_MODE === 'instant') {
-    bird.x = current.off + d.qd.x;
-    bird.y = d.qd.y;
-    bird.angle = 0;
-  }
-  d.launch_start = [d.qd.x, d.qd.y];
+  qdOffset = {
+    x: (bird.x - current.off) - d.qd.x,
+    y: bird.y - d.qd.y,
+    vx,
+    vy,
+  };
+  qdSettling = true;
+  d.launch_start = [bird.x - current.off, bird.y];
   flight = null;
   state = 'choose';
   ui.controls.classList.remove('disabled');
@@ -1341,7 +1376,8 @@ function updateMovingPipes(dt) {
     const qPhase = d.qd_phase ?? 0;
     d.qd.y = qMid + qAmp * Math.sin(qPhase + omega * pipeTime);
     if (qdState === 'inside') {
-      bird.y = d.qd.y;
+      bird.x = current.off + d.qd.x + qdOffset.x;
+      bird.y = d.qd.y + qdOffset.y;
     }
   }
 }
@@ -1352,6 +1388,23 @@ function update(dt) {
   if (state === 'choose' || state === 'fly') updateMovingPipes(dt);
   if (state === 'choose') {
     const d = current && current.data;
+    if (d && d.has_qd && d.qd && qdState === 'inside' && qdSettling) {
+      const { k, c, settleDist, settleSpeed } = QD_SPRING;
+      const ax = -k * qdOffset.x - c * qdOffset.vx;
+      const ay = -k * qdOffset.y - c * qdOffset.vy;
+      qdOffset.vx += ax * dt;
+      qdOffset.vy += ay * dt;
+      qdOffset.x += qdOffset.vx * dt;
+      qdOffset.y += qdOffset.vy * dt;
+      if (Math.hypot(qdOffset.x, qdOffset.y) < settleDist &&
+          Math.hypot(qdOffset.vx, qdOffset.vy) < settleSpeed) {
+        qdOffset.x = 0; qdOffset.y = 0; qdOffset.vx = 0; qdOffset.vy = 0;
+        qdSettling = false;
+      }
+      bird.x = current.off + d.qd.x + qdOffset.x;
+      bird.y = d.qd.y + qdOffset.y;
+      d.launch_start = [bird.x - current.off, bird.y];
+    }
     const keyDir = (keysHeld.up ? 1 : 0) - (keysHeld.down ? 1 : 0);
     if (d && keyDir !== 0) {
       if (d.has_mag) {
@@ -1461,43 +1514,18 @@ function draw(time) {
     drawMagArrow(birdX, birdY, birdMag, mCol);
   }
 
-  drawBird(birdX, birdY, bird.angle, bird.flap);
+  const birdBodyColor = (current && current.data && current.data.has_qd)
+    ? (birdColor || '#FFFFFF')
+    : '#ffcc33';
+  drawBird(birdX, birdY, bird.angle, bird.flap, birdBodyColor);
 
-  // Level 3: small color indicator circle above the bird's head
-  if (current && current.data && current.data.has_qd) {
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(birdX, birdY - 26, 7, 0, Math.PI * 2);
-    if (birdColor) {
-      ctx.fillStyle = birdColor;
-      ctx.fill();
-      ctx.strokeStyle = '#FFFFFF';
-      ctx.lineWidth = 1.5;
-      ctx.stroke();
-    } else {
-      ctx.strokeStyle = 'rgba(255,255,255,0.8)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
+
 
   if (current && current.data && current.data.has_mag && state === 'choose') {
     drawTempBar(currentTemp, current.data.temp_min ?? 80, current.data.temp_max ?? 110);
   }
 
-  if (current && current.data && current.data.has_qd && (state === 'choose' || state === 'fly')) {
-    ctx.save();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.font = '600 18px "IBM Plex Mono", monospace';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'top';
-    const label = qdState === 'inside'
-      ? `R = ${qdR.toFixed(2)} nm  (λ = ${Math.round(qdWl)} nm)`
-      : `Target λ = ${Math.round(current.data.tube_wl)} nm`;
-    ctx.fillText(label, 16, 16);
-    ctx.restore();
-  }
+
   if (state === 'dead' && deadInfo) drawCrash(time);
   ctx.restore();
 }
@@ -1539,15 +1567,18 @@ function drawScene(s) {
   }
 
   if (d.has_qd && d.qd) {
-    const qr = qdVisualRadius(qdR, d.qd.r_min, d.qd.r_max);
+    const isCurrent = (s === current);
+    const r = isCurrent ? qdR : d.qd.r_nm;
+    const col = isCurrent ? qdColor : d.qd.color;
+    const qr = qdVisualRadius(r, d.qd.r_min, d.qd.r_max);
     ctx.save();
     ctx.beginPath();
     ctx.arc(d.qd.x, H - d.qd.y, qr, 0, Math.PI * 2);
     ctx.globalAlpha = 0.35;
-    ctx.fillStyle = qdColor;
+    ctx.fillStyle = col;
     ctx.fill();
     ctx.globalAlpha = 1;
-    ctx.strokeStyle = qdColor;
+    ctx.strokeStyle = col;
     ctx.lineWidth = 3;
     ctx.stroke();
     ctx.restore();
@@ -1811,15 +1842,24 @@ function drawCheck(s) {
   ctx.restore();
 }
 
-function drawBird(x, y, angle, flap) {
+function tintHex(hex, amt = 0.6) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) + (255 - ((n >> 16) & 255)) * amt);
+  const g = Math.round(((n >> 8) & 255) + (255 - ((n >> 8) & 255)) * amt);
+  const b = Math.round((n & 255) + (255 - (n & 255)) * amt);
+  return `rgb(${Math.min(255, r)},${Math.min(255, g)},${Math.min(255, b)})`;
+}
+
+function drawBird(x, y, angle, flap, bodyColor = '#ffcc33') {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(-angle);
-  ctx.lineWidth = 2; ctx.strokeStyle = '#6b4700';
-  ctx.fillStyle = '#ffcc33';
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = bodyColor === '#ffcc33' ? '#6b4700' : (bodyColor === '#FFFFFF' ? '#4a5568' : 'rgba(0,0,0,0.55)');
+  ctx.fillStyle = bodyColor;
   ctx.beginPath(); ctx.ellipse(0, 0, 17, 13, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   const wy = Math.sin(flap) * 5;
-  ctx.fillStyle = '#fff1bf';
+  ctx.fillStyle = bodyColor === '#ffcc33' ? '#fff1bf' : tintHex(bodyColor, 0.55);
   ctx.beginPath(); ctx.ellipse(-5, 2 + wy * 0.6, 8, 5, -0.3 + wy * 0.06, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.arc(7, -5, 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -2377,7 +2417,36 @@ function openSettings(m) {
     });
     syncDisabled();
 
-    container.append(moveLabel, initLabel, incLabel, maxLabel);
+    const stepLabel = document.createElement('label');
+    const stepInput = document.createElement('input');
+    stepInput.type = 'number';
+    stepInput.min = '0.01';
+    stepInput.max = '1';
+    stepInput.step = '0.01';
+    stepInput.value = getL3RStep(key);
+    stepInput.addEventListener('input', () => {
+      const val = parseFloat(stepInput.value);
+      if (Number.isFinite(val) && val > 0) {
+        l3RStepSettings[key] = val;
+      }
+    });
+    stepLabel.append('Scroll step (nm):', stepInput);
+
+    const deltaLabel = document.createElement('label');
+    const deltaInput = document.createElement('input');
+    deltaInput.type = 'number';
+    deltaInput.min = '0';
+    deltaInput.step = '1';
+    deltaInput.value = getL3Delta(key);
+    deltaInput.addEventListener('input', () => {
+      const val = parseFloat(deltaInput.value);
+      if (Number.isFinite(val) && val >= 0) {
+        l3DeltaSettings[key] = val;
+      }
+    });
+    deltaLabel.append('Delta (nm):', deltaInput);
+
+    container.append(moveLabel, initLabel, incLabel, maxLabel, stepLabel, deltaLabel);
   };
 
   if (m === 1) {
