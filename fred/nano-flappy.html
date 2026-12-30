@@ -421,6 +421,8 @@ def straight_line(x0, y0, angle_deg, x_end=W):
 # LEVEL 1  (placeholder)
 # ---------------------------------------------------------------------------
 HINT_INSIDE_DEFAULT = 30                    # default hint length inside medium (game units)
+NU_MIN_DEFAULT = 8.4                        # default minimum frequency nu for Level 1
+NU_MAX_DEFAULT = 9.0                        # default maximum frequency nu for Level 1
 def level1_setup(difficulty):
     #Pipe positin parameters
     top_pipe_limit  = 195
@@ -437,7 +439,9 @@ def level1_setup(difficulty):
     x0_medium = x_start - 150
     #Parameters
     nu_p, F, nu_0, gamma, Gamma = 19.0, 0.3, 7.9, 0.2, 0.2
-    nu = random.uniform(7.92, 9.0) 
+    nu_lo = min(NU_MIN_DEFAULT, NU_MAX_DEFAULT)
+    nu_hi = max(NU_MIN_DEFAULT, NU_MAX_DEFAULT)
+    nu = random.uniform(nu_lo, nu_hi) 
     eps = (1 - nu_p**2 / (nu**2 + 1j*nu*gamma)).real 
     mu  = (1 - F*nu**2 / (nu**2 - nu_0**2 + 1j*nu*Gamma)).real
     n_negative = -math.sqrt(mu*eps)
@@ -859,6 +863,7 @@ let debugOn = false;     // only ever true in level 1
 let debugTicked = false; // the tick box in the level 1 settings modal
 // defaults loaded directly from Python (single source of truth)
 let SHARED_HINT_INSIDE = 30;
+let SHARED_NU_RANGE = { min: 7.92, max: 9.0 };
 let SHARED_PIPE_MOVE = true;
 let SHARED_PIPE_SPEED = { init: 0.2, inc: 0.02, max: 3.5 };
 let SHARED_TEMP_RANGE = { min: 80, max: 110 };
@@ -867,6 +872,11 @@ let SHARED_L3_SPEED = { init: 0.2, inc: 0.02, max: 3.5 };
 let SHARED_L3_R_STEP = 0.03;
 let SHARED_L3_DELTA = 30.0;
 let hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
+let nuRangeSettings = {};
+const getNuRangeConfig = m => ({
+  ...SHARED_NU_RANGE,
+  ...(nuRangeSettings[m] || {}),
+});
 let pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
 let pipeSpeedSettings = {};
 let tempRangeSettings = {};
@@ -950,9 +960,16 @@ def _js_lifetime(T):
 def _js_qd_info(R_nm):
     wl = qd_wavelength(float(R_nm))
     return _json.dumps({"wl": float(wl), "color": wavelength_to_hex(wl)})
+def _js_l1_n(nu):
+    nu_p, F, nu_0, gamma, Gamma = 19.0, 0.3, 7.9, 0.2, 0.2
+    eps = (1 - nu_p**2 / (nu**2 + 1j*nu*gamma)).real
+    mu  = (1 - F*nu**2 / (nu**2 - nu_0**2 + 1j*nu*Gamma)).real
+    return float(-math.sqrt(mu*eps))
 def _js_defaults():
     return _json.dumps({
         "hint_inside": float(globals().get("HINT_INSIDE_DEFAULT", 30)),
+        "nu_min": float(globals().get("NU_MIN_DEFAULT", 7.92)),
+        "nu_max": float(globals().get("NU_MAX_DEFAULT", 9.0)),
         "pipe_move": bool(globals().get("PIPE_MOVE_DEFAULT", True)),
         "pipe_speed_init": float(globals().get("PIPE_SPEED_INIT", 0.2)),
         "pipe_speed_inc": float(globals().get("PIPE_SPEED_INC", 0.02)),
@@ -981,11 +998,12 @@ async function loadCode(code) {
   pyodide.runPython(BRIDGE, { globals: ns });
   const count = ns.get('_js_count')();
   if (!count) throw new Error('LEVELS is empty.');
-  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path'), lifetime: ns.get('_js_lifetime'), qdInfo: ns.get('_js_qd_info'), defaults: ns.get('_js_defaults') };
+  pyFns = { setup: ns.get('_js_setup'), path: ns.get('_js_path'), lifetime: ns.get('_js_lifetime'), qdInfo: ns.get('_js_qd_info'), defaults: ns.get('_js_defaults'), l1N: ns.get('_js_l1_n') };
   nLevels = count;
   // sync JS defaults from Python (single source of truth)
   const pyDef = JSON.parse(pyFns.defaults());
   SHARED_HINT_INSIDE = pyDef.hint_inside;
+  SHARED_NU_RANGE = { min: pyDef.nu_min ?? 7.92, max: pyDef.nu_max ?? 9.0 };
   SHARED_PIPE_MOVE = pyDef.pipe_move;
   SHARED_PIPE_SPEED = { init: pyDef.pipe_speed_init, inc: pyDef.pipe_speed_inc, max: pyDef.pipe_speed_max };
   SHARED_TEMP_RANGE = { min: pyDef.temp_min, max: pyDef.temp_max };
@@ -994,6 +1012,7 @@ async function loadCode(code) {
   SHARED_L3_R_STEP = pyDef.qd_r_step ?? 0.03;
   SHARED_L3_DELTA = pyDef.qd_color_delta ?? 30.0;
   hintInsideSettings = { 0: SHARED_HINT_INSIDE, random: SHARED_HINT_INSIDE };
+  nuRangeSettings = {};
   pipeMoveSettings = { 1: SHARED_PIPE_MOVE, random: SHARED_PIPE_MOVE };
   pipeSpeedSettings = {};
   tempRangeSettings = {};
@@ -1053,7 +1072,22 @@ function makeScene(index) {
   if (!raw) return null;
   const data = normalizeScene(raw);
   if (level === 0) {
-    data.hint_inside = mode === 0 ? hintInsideSettings[0] : hintInsideSettings.random;
+    const key = mode === 0 ? 0 : 'random';
+    data.hint_inside = hintInsideSettings[key];
+    const nr = getNuRangeConfig(key);
+    const nuMin = Math.min(nr.min, nr.max);
+    const nuMax = Math.max(nr.min, nr.max);
+    const nuVal = nuMin + Math.random() * Math.max(0, nuMax - nuMin);
+    if (pyFns && pyFns.l1N) {
+      const nNeg = pyFns.l1N(nuVal);
+      if (Number.isFinite(nNeg)) {
+        data.n_negative = nNeg;
+        data.title = `Level 1: the bird is now a photon entering a medium with negative refractive index n = ${nNeg.toFixed(2)}`;
+        if (data.regions && data.regions[0]) {
+          data.regions[0].label = `n = ${nNeg.toFixed(2)}`;
+        }
+      }
+    }
   } else if (level === 1) {
     const key = mode === 1 ? 1 : 'random';
     const spd = getPipeSpeedConfig(key);
@@ -2418,6 +2452,38 @@ function openSettings(m) {
     });
     hintLabel.append('hint_inside:', hintInput);
     sec1.append(hintLabel);
+
+    const nr0 = getNuRangeConfig(0);
+    const nuMinLabel = document.createElement('label');
+    const nuMinInput = document.createElement('input');
+    nuMinInput.type = 'number';
+    nuMinInput.step = '0.01';
+    nuMinInput.value = nr0.min;
+    nuMinInput.addEventListener('input', () => {
+      const val = parseFloat(nuMinInput.value);
+      if (Number.isFinite(val)) {
+        const cur = getNuRangeConfig(0);
+        nuRangeSettings[0] = { ...cur, min: Math.min(val, cur.max) };
+      }
+    });
+    nuMinLabel.append('ν min:', nuMinInput);
+    sec1.append(nuMinLabel);
+
+    const nuMaxLabel = document.createElement('label');
+    const nuMaxInput = document.createElement('input');
+    nuMaxInput.type = 'number';
+    nuMaxInput.step = '0.01';
+    nuMaxInput.value = nr0.max;
+    nuMaxInput.addEventListener('input', () => {
+      const val = parseFloat(nuMaxInput.value);
+      if (Number.isFinite(val)) {
+        const cur = getNuRangeConfig(0);
+        nuRangeSettings[0] = { ...cur, max: Math.max(val, cur.min) };
+      }
+    });
+    nuMaxLabel.append('ν max:', nuMaxInput);
+    sec1.append(nuMaxLabel);
+
     ui.settingsBody.append(sec1);
   }
 
@@ -2641,6 +2707,37 @@ function openSettings(m) {
     });
     hintLabel.append('hint_inside:', hintInput);
     sec1.append(hintLabel);
+
+    const nrR = getNuRangeConfig('random');
+    const nuMinLabelR = document.createElement('label');
+    const nuMinInputR = document.createElement('input');
+    nuMinInputR.type = 'number';
+    nuMinInputR.step = '0.01';
+    nuMinInputR.value = nrR.min;
+    nuMinInputR.addEventListener('input', () => {
+      const val = parseFloat(nuMinInputR.value);
+      if (Number.isFinite(val)) {
+        const cur = getNuRangeConfig('random');
+        nuRangeSettings.random = { ...cur, min: Math.min(val, cur.max) };
+      }
+    });
+    nuMinLabelR.append('ν min:', nuMinInputR);
+    sec1.append(nuMinLabelR);
+
+    const nuMaxLabelR = document.createElement('label');
+    const nuMaxInputR = document.createElement('input');
+    nuMaxInputR.type = 'number';
+    nuMaxInputR.step = '0.01';
+    nuMaxInputR.value = nrR.max;
+    nuMaxInputR.addEventListener('input', () => {
+      const val = parseFloat(nuMaxInputR.value);
+      if (Number.isFinite(val)) {
+        const cur = getNuRangeConfig('random');
+        nuRangeSettings.random = { ...cur, max: Math.max(val, cur.min) };
+      }
+    });
+    nuMaxLabelR.append('ν max:', nuMaxInputR);
+    sec1.append(nuMaxLabelR);
 
     const sec2 = makeSection('Level 2');
     buildLevel2PipeControls(sec2, 'random');
